@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**actv-live** is a web application for Venice's public transport (ACTV). It provides real-time bus/water bus tracking, route planning, and stop information using GTFS data. The app is built with plain PHP (no framework) and vanilla JavaScript.
+**Bussolà** (formerly actv-live) is a web application for Venice's public transport (ACTV). It provides real-time bus/water bus tracking, route planning, and stop information using GTFS data. The app is built with plain PHP (no framework) and vanilla JavaScript.
+
+Brand notes: the product/site name is **Bussolà** (same as the Android app). "ACTV" must remain only where it refers to the transit operator or its data (e.g. "orari ACTV", "non affiliata ad ACTV S.p.A.") — never as the product name. Internal identifiers still using the old slug (`actv-live-map-*` localStorage keys, `ACTV_*` JS globals/env vars, DB name) are kept intentionally to preserve user data and config.
 
 ## Tech Stack
 

@@ -167,7 +167,7 @@ async function unpackTripId(tripId) {
             tripId: tripId
         });
         let url = `/api/gtfs-resolve?${params.toString()}`;
-        // console.log("https://actv-live.test"+url);
+        // console.log("https://bussola.test"+url);
 
         const response = await fetch(url);
         text = await response.text();
@@ -253,7 +253,7 @@ async function fetchTripId(busTrack, busDirection, day, time, stop, lineId, stop
         }
         if (excludeTripIds.length) params.append('excludeTripIds', excludeTripIds.join(','));
         let url = `/api/gtfs-identify?${params.toString()}`;
-        // console.log("https://actv-live.test"+url);
+        // console.log("https://bussola.test"+url);
 
         const response = await fetch(url);
         text = await response.text();

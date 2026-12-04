@@ -50,7 +50,7 @@ erDiagram
         varchar parent_station
         varchar stop_timezone
         varchar wheelchair_boarding
-        varchar data_url "estensione ACTV Live"
+        varchar data_url "estensione Bussolà"
     }
     stop_times {
         varchar trip_id "indice"

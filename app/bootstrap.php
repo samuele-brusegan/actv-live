@@ -16,7 +16,7 @@ if (!defined('ENV')) {
     define('ENV', is_array($envValues) ? $envValues : []);
 }
 
-//const URL_PATH = "https://actv-live.test";
+//const URL_PATH = "https://bussola.test";
 define('URL_PATH', rtrim(trim((string) (ENV['URL_PATH'] ?? '')), '/'));
 const COMMON_HTML_HEAD = BASE_PATH . '/public/commons/head.php';
 const COMMON_HTML_FOOT = BASE_PATH . '/public/commons/bottom_navigation.php';

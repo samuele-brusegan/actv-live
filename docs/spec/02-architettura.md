@@ -150,7 +150,7 @@ Azioni quasi sempre *thin*: includono la view corrispondente. Eccezioni:
 |---|---|
 | `DB_HOST`, `DB_PORT` | host/porta MySQL (default porta 3306) |
 | `DB_USER`, `DB_PASS`, `DB_NAME` | credenziali/database |
-| `URL_PATH` | base URL pubblico usato nei link/asset (`https://actv-live.test`) |
+| `URL_PATH` | base URL pubblico usato nei link/asset (`https://bussola.test`) |
 | `ADMIN_PASSWORD` | password unica area admin (confronto `hash_equals`) |
 | `GTFS_URLS` | URL candidati del feed automobilistico, separati da virgola; scelto quello con `Last-Modified` più recente |
 | `GTFS_PHP_CLI` | binario PHP CLI per gli update in background |

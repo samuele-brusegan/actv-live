@@ -1,6 +1,6 @@
 # Area amministrativa
 
-L’area amministrativa di ACTV Live è una superficie protetta da sessione per
+L’area amministrativa di Bussolà è una superficie protetta da sessione per
 monitorare l’applicazione, leggere i log, aggiornare i dati GTFS e ispezionare i
 feed GTFS-RT.
 

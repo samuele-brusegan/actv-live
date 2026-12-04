@@ -1,5 +1,5 @@
 /**
- * Gestione modalita' offline per ACTV Live.
+ * Gestione modalita' offline per Bussolà.
  * Registra il Service Worker, gestisce lo stato online/offline e
  * fornisce utility per il caching dei dati GTFS.
  */

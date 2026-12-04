@@ -1,4 +1,4 @@
-/* Temporary, opt-in ACTV Live performance diagnostics. */
+/* Temporary, opt-in Bussolà performance diagnostics. */
 (function () {
     'use strict';
 

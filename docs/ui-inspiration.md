@@ -1,4 +1,4 @@
-# Ispirazioni grafiche per ACTV Live
+# Ispirazioni grafiche per Bussolà
 
 Osservazioni su MoveVE e altre app di trasporto, con proposte concrete
 applicabili alle nostre viste. Raccolte il 4 dicembre 2026.

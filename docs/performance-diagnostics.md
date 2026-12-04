@@ -14,7 +14,7 @@ ACTV_PERF_DIAGNOSTICS=1
 Aprire poi la pagina con `?perf=1`, ad esempio:
 
 ```text
-https://actv-live.test/live-map?perf=1
+https://bussola.test/live-map?perf=1
 ```
 
 Dal DevTools console usare:
@@ -51,6 +51,6 @@ rete, ora e disponibilità del feed realtime. Confrontare `fetches`,
 ## Limiti della verifica attuale
 
 Nel checkout di sviluppo la suite Pest e il lint PHP sono disponibili. Node,
-un browser automatizzabile, Docker e il servizio HTTP `actv-live.test` non
+un browser automatizzabile, Docker e il servizio HTTP `bussola.test` non
 sono disponibili; Jest e la verifica runtime devono quindi essere eseguiti in
 staging o su una macchina con questi componenti.

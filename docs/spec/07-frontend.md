@@ -74,7 +74,7 @@ comuni) più i moduli della feature.
 
 ## PWA
 
-- **manifest** `pwa/site.webmanifest`: `name`/`short_name` "Actv Live",
+- **manifest** `pwa/site.webmanifest`: `name`/`short_name` "Bussolà",
   `start_url`/`scope` `/`, `display: standalone`,
   `theme_color`/`background_color` `#009E61`, icone maskable 192/512;
 - **Service Worker** `sw.js` (`CACHE_VERSION 'v2.9-vehicle-positions'`):

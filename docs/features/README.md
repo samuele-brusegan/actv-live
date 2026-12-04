@@ -1,6 +1,6 @@
 # Features Documentation
 
-This directory documents **ACTV Live** feature by feature using a tree structure:
+This directory documents **Bussolà** feature by feature using a tree structure:
 
 - **Small features** → a single Markdown file.
 - **Large features** (multiple sub-problems) → a folder with a generic `README.md`

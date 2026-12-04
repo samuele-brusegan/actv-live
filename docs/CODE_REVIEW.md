@@ -1,4 +1,4 @@
-# Code Review — actv-live
+# Code Review — Bussolà
 
 Report storico dei problemi individuati durante una review della codebase.
 Stato: `[ ]` da fare · `[~]` in corso · `[x]` risolto

@@ -29,7 +29,7 @@ if (!function_exists('t')) {
         <p class="header-subtitle"><?= I18n::lang() === 'en' ? 'Page not found!' : 'Pagina non trovata!' ?></p>
     </header>
     <main style="padding:24px;text-align:center;">
-        <p><a href="/">ACTV Live</a></p>
+        <p><a href="/">Bussolà</a></p>
     </main>
 </body>
 </html>

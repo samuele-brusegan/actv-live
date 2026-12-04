@@ -231,7 +231,7 @@ flowchart TB
     end
 
     subgraph Edge["TLS edge"]
-        NPM["nginx-proxy-manager :443<br/>actv-live.test"]
+        NPM["nginx-proxy-manager :443<br/>bussola.test"]
         NGINX["nginx :80<br/>try_files → index.php"]
     end
 

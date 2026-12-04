@@ -1,6 +1,6 @@
 # Architettura del Sistema
 
-ACTV Live segue un pattern MVC semplificato, ottimizzato per la velocità e la portabilità su diversi server (anche condivisi).
+Bussolà segue un pattern MVC semplificato, ottimizzato per la velocità e la portabilità su diversi server (anche condivisi).
 
 ## Struttura delle Cartelle
 

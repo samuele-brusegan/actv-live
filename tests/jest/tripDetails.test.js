@@ -376,7 +376,7 @@ describe('selectMatchingTripTimingPoints', () => {
             const result = await fetchRealTimeInfo('258-1258', '31H', 'thursday');
             expect(result[0].stop_id).toBe('1258');
             expect(result[1].stop_id).toBeUndefined();
-            const params = new URL(global.fetch.mock.calls[1][0], 'https://actv-live.test').searchParams;
+            const params = new URL(global.fetch.mock.calls[1][0], 'https://bussola.test').searchParams;
             expect(params.get('stopId')).toBe('1258');
         } finally { global.fetch = originalFetch; }
     });
@@ -403,7 +403,7 @@ describe('selectMatchingTripTimingPoints', () => {
             expect(await fetchRealTimeInfo('270-1270', '31H', 'thursday', {
                 stop: 'MESTRE CENTRO B7', time: '23:47', realtime: true
             })).toEqual([]);
-            const params = new URL(global.fetch.mock.calls[1][0], 'https://actv-live.test').searchParams;
+            const params = new URL(global.fetch.mock.calls[1][0], 'https://bussola.test').searchParams;
             expect(params.get('stop')).toBe('Bissuola Cadorna');
             expect(params.get('time')).toBe('23:44');
             expect(params.get('stopId')).toBe('270-1270');

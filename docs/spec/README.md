@@ -1,7 +1,7 @@
-# ACTV Live — Specifica completa dell'applicazione
+# Bussolà — Specifica completa dell'applicazione
 
 Questa serie di documenti descrive **in modo esaustivo** l'applicazione web
-**ACTV Live**: architettura, backend, database, API, pipeline dati, interfaccia
+**Bussolà**: architettura, backend, database, API, pipeline dati, interfaccia
 grafica e ogni singola funzionalità, corredata da screenshot reali in formato
 mobile (390×844) e diagrammi UML in sintassi Mermaid.
 

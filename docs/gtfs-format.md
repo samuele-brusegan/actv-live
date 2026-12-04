@@ -1,7 +1,7 @@
 # Database GTFS
 
 Questa pagina descrive il contenuto GTFS effettivamente importato nel database
-MySQL/MariaDB di ACTV Live.
+MySQL/MariaDB di Bussolà.
 
 I tipi, i conteggi e gli esempi riportati sono riferimenti indicativi di uno
 snapshot del database, verificato il **10 giugno 2026**. Anche l'intervallo di
@@ -146,7 +146,7 @@ Una riga rappresenta una fermata o un punto GTFS.
 | `parent_station` | `varchar(255)` | Stazione padre, se presente |
 | `stop_timezone` | `varchar(255)` | Fuso orario specifico |
 | `wheelchair_boarding` | `varchar(255)` | Accessibilità della fermata |
-| `data_url` | `varchar(255)` | Estensione ACTV Live per il real-time |
+| `data_url` | `varchar(255)` | Estensione Bussolà per il real-time |
 
 Esempio:
 

@@ -1,11 +1,11 @@
-# Documentazione tecnica di ACTV Live
+# Documentazione tecnica di Bussolà
 
 > **Novità**: la [`spec/`](spec/) contiene la **specifica completa
 > dell'applicazione** (architettura, API, database, design system, ogni pagina
 > con screenshot mobile, diagrammi UML) sufficiente a ricreare l'app da zero.
 
 Questa directory raccoglie la documentazione per sviluppo, manutenzione e
-deploy di ACTV Live. Il codice resta la fonte di verità per le rotte e per i
+deploy di Bussolà. Il codice resta la fonte di verità per le rotte e per i
 contratti API: le rotte registrate sono in [`public/routes.php`](../public/routes.php),
 mentre le implementazioni sono nei controller e nei service sotto `app/`.
 
@@ -40,6 +40,8 @@ mentre le implementazioni sono nei controller e nei service sotto `app/`.
 
 ### Prodotto e strategia
 
+- [Rebrand Bussolà](rebrand-bussola.md) — cosa è stato rinominato, cosa
+  resta, checklist migrazione al dominio `bussola.brusegan.it`.
 - [Analisi competitiva MoveVE](competitive-analysis-moveve.md) — confronto
   funzionalità, gap e kill feature "Delay Intelligence" con piano.
 - [Ispirazioni grafiche](ui-inspiration.md) — migliorie UI da MoveVE e altre

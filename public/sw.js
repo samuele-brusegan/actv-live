@@ -1,13 +1,13 @@
 /**
- * Service Worker per ACTV Live
+ * Service Worker per Bussolà
  * Gestisce cache offline per asset statici, dati GTFS e API responses.
  * Strategia: Network-first per pagine e asset, fallback cache quando offline.
  */
 
-const CACHE_VERSION = 'v2.9-vehicle-positions';
-const STATIC_CACHE = `actv-static-${CACHE_VERSION}`;
-const DATA_CACHE = `actv-data-${CACHE_VERSION}`;
-const API_CACHE = `actv-api-${CACHE_VERSION}`;
+const CACHE_VERSION = 'v3.0-bussola';
+const STATIC_CACHE = `bussola-static-${CACHE_VERSION}`;
+const DATA_CACHE = `bussola-data-${CACHE_VERSION}`;
+const API_CACHE = `bussola-api-${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
     '/',
@@ -83,7 +83,7 @@ self.addEventListener('activate', (event) => {
         caches.keys().then((keys) => {
             return Promise.all(
                 keys.filter((key) => {
-                    return key.startsWith('actv-') &&
+                    return (key.startsWith('actv-') || key.startsWith('bussola-')) &&
                            key !== STATIC_CACHE &&
                            key !== DATA_CACHE &&
                            key !== API_CACHE;
@@ -134,7 +134,7 @@ self.addEventListener('fetch', (event) => {
 
 // Push notification handler
 self.addEventListener('push', (event) => {
-    let data = { title: 'ACTV Live', body: 'Aggiornamento disponibile' };
+    let data = { title: 'Bussolà', body: 'Aggiornamento disponibile' };
 
     if (event.data) {
         try {
@@ -145,7 +145,7 @@ self.addEventListener('push', (event) => {
     }
 
     event.waitUntil(
-        self.registration.showNotification(data.title || 'ACTV Live', {
+        self.registration.showNotification(data.title || 'Bussolà', {
             body: data.body || '',
             icon: '/pwa/web-app-manifest-192x192.png',
             badge: '/pwa/favicon-96x96.png',
@@ -241,7 +241,7 @@ function offlineFallback() {
         `<!DOCTYPE html>
         <html lang="it">
         <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Offline - ACTV Live</title>
+        <title>Offline - Bussolà</title>
         <style>
             body { font-family: 'Inter', sans-serif; background: #F5F5F5; display: flex;
                    align-items: center; justify-content: center; min-height: 100vh; margin: 0; }

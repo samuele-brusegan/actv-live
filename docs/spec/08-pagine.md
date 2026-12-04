@@ -12,7 +12,7 @@ route → azione → view → JS → API/storage usati.
 
 Struttura top→down:
 
-1. **Header onda verde** con brand "ACTV Live", titolo "Il tuo viaggio, in tempo
+1. **Header onda verde** con brand "Bussolà", titolo "Il tuo viaggio, in tempo
    reale.", sottotitolo "Orari, fermate e percorsi ACTV a Venezia", toggle tema.
 2. **Card benvenuto/tour** (`#home-tutorial`, visibile solo al primo avvio):
    "Vuoi fare un giro?" con bottoni "Inizia il tour" / "Salta"
@@ -217,7 +217,7 @@ espandibile con conteggio. Query param: `tripId`, `stopId`, `line`, `dest`,
 
 Pagina standalone (no app-shell): header verde `#009E61` (dark: `#004d30`/
 `#1a1a1a`), nome+ID fermata, lista passaggi (badge rosso/blu/night, orario
-verde se realtime), footer "Apri su ACTV Live →". Parametri: `stop` (obbl.),
+verde se realtime), footer "Apri su Bussolà →". Parametri: `stop` (obbl.),
 `name`, `max` (default 8), `theme=light|dark`. Poll ogni 30s sul backend ACTV.
 `widget.js` genera URL+iframe dalla pagina fermata.
 

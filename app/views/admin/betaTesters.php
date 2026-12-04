@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="<?= I18n::lang() ?>">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><?php $SEO = ['title' => 'Beta tester - ACTV Live', 'robots' => 'noindex,nofollow']; ?><?php require COMMON_HTML_HEAD; ?><link rel="stylesheet" href="/css/admin.css"><link rel="stylesheet" href="/css/admin-shell.css"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><?php $SEO = ['title' => 'Beta tester - Bussolà', 'robots' => 'noindex,nofollow']; ?><?php require COMMON_HTML_HEAD; ?><link rel="stylesheet" href="/css/admin.css"><link rel="stylesheet" href="/css/admin-shell.css"></head>
 <body class="admin-page">
 <main class="admin-container">
     <div class="admin-header"><div><h1>Beta tester Android</h1><p class="text-muted mb-0">Iscrizioni raccolte da /beta. Incolla la lista email nella closed track di Play Console.</p></div><nav class="admin-actions" aria-label="Navigazione amministrazione"><a href="/admin/dashboard" class="admin-action">Dashboard</a><a href="/admin/feedback" class="admin-action">Feedback</a><a href="/admin/beta-testers?export=csv" class="admin-action">Esporta CSV</a><a href="/admin/logout" class="admin-action">Logout</a></nav></div>

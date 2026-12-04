@@ -13,7 +13,7 @@
         <div class="header-green">
             <!-- Logo o Icona Menu (Placeholder basato su spazio vuoto nel design) -->
             <div style="height: 20px;"></div>
-            <h1 class="header-title">ACTV Live <br> Venezia</h1>
+            <h1 class="header-title">Bussolà <br> Venezia</h1>
             <h3 class="header-subtitle">Orari in Tempo Reale</h3>
             <div class="theme-toggle" style="position: absolute; top: 20px; right: 20px;">
                 <button class="btn btn-primary rounded-pill px-4 py-2" onclick="toggleTheme()">

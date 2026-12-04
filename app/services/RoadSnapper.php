@@ -17,7 +17,7 @@ class RoadSnapper
             . '?overview=full&geometries=geojson&steps=false';
         $context = stream_context_create(['http' => [
             'method' => 'GET', 'timeout' => 8, 'ignore_errors' => true,
-            'header' => "User-Agent: ACTV-Live/1.0\r\nAccept: application/json\r\n",
+            'header' => "User-Agent: Bussola/1.0\r\nAccept: application/json\r\n",
         ]]);
         $raw = @file_get_contents($url, false, $context);
         if ($raw === false) return [];

@@ -1,6 +1,6 @@
 # Frontend e UI
 
-Il frontend di ACTV Live è JavaScript vanilla, ottimizzato per mobile e
+Il frontend di Bussolà è JavaScript vanilla, ottimizzato per mobile e
 distribuito senza una fase di build. Le pagine PHP includono gli asset comuni e
 caricano il modulo della feature in uso.
 

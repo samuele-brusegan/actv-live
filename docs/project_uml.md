@@ -1,4 +1,4 @@
-# Progetto ACTV Live - UML Diagram
+# Progetto Bussolà - UML Diagram
 
 Questo documento contiene la rappresentazione UML del progetto utilizzando la sintassi Mermaid.
 

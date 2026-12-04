@@ -38,7 +38,7 @@ Testi pronti in [listing.md](listing.md) (IT + EN):
 
 ### 4. Conformità
 
-- [ ] Privacy policy URL → `https://actv-live.brusegan.it/privacy` (già copre l'app)
+- [ ] Privacy policy URL → `https://bussola.brusegan.it/privacy` (già copre l'app)
 - [ ] Modulo "Sicurezza dei dati" — in base alla privacy attuale:
       posizione usata solo localmente, niente dati condivisi con terze parti,
       niente analytics nell'app → quasi tutto "Non raccolti"
@@ -50,7 +50,7 @@ Testi pronti in [listing.md](listing.md) (IT + EN):
 
 - [ ] Creare track "Test chiuso" → caricare AAB + note di rilascio
 - [ ] Creare elenco tester: incollare le email raccolte su
-      `https://actv-live.brusegan.it/beta` (esportabili da
+      `https://bussola.brusegan.it/beta` (esportabili da
       `/admin/beta-testers`, anche CSV)
 - [ ] Obiettivo: **≥ 12 tester attivi per 14 giorni consecutivi**
 - [ ] Una volta creato il track, Google fornisce il link opt-in

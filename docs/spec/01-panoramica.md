@@ -1,8 +1,8 @@
 # 01 — Panoramica dell'applicazione
 
-## Cos'è ACTV Live
+## Cos'è Bussolà
 
-**ACTV Live** è una web application (PWA) per consultare il trasporto pubblico
+**Bussolà** è una web application (PWA) per consultare il trasporto pubblico
 ACTV nell'area di Venezia (autobus di terraferma e mezzi di navigazione/vaporetti).
 È un progetto **non ufficiale**, non affiliato ad ACTV S.p.A., distribuito con
 licenza MIT.

@@ -792,7 +792,7 @@ function createPassageCard(p) {
             lineId: lineId,
             limit: 50
         });
-        let url = `https://actv-live.test/api/gtfs-identify?${myParams.toString()}`;
+        let url = `https://bussola.test/api/gtfs-identify?${myParams.toString()}`;
         sessionStorage.setItem('tripDetails_url', url);
 
 
@@ -856,7 +856,7 @@ async function fetchTripId(busTrack, busDirection, day, time, stop, lineId, stop
         });
         if (stopId) params.set('stopId', stopId);
         let url = `/api/gtfs-identify?${params.toString()}`;
-        //console.log("https://actv-live.test"+url);
+        //console.log("https://bussola.test"+url);
 
         const response = await fetch(url);
         text = await response.text();

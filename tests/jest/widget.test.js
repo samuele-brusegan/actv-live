@@ -36,7 +36,7 @@ describe('getEmbedCode', () => {
         expect(code).toContain('src="https://example.com/widget?');
         expect(code).toContain('stop=4825');
         expect(code).toContain('frameborder="0"');
-        expect(code).toContain('title="ACTV Live - Piazzale Roma"');
+        expect(code).toContain('title="Bussolà - Piazzale Roma"');
     });
 
     test('usa dimensioni personalizzate', () => {

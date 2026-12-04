@@ -2,7 +2,7 @@
 
 Analisi di **MoveVE** ([moveve.it](https://moveve.it)), PWA per il trasporto
 pubblico a Venezia lanciata a inizio dicembre 2026 (sviluppata da Marco
-Monetti), e confronto con ACTV Live. Aggiornata al 4 dicembre 2026.
+Monetti), e confronto con Bussolà. Aggiornata al 4 dicembre 2026.
 
 ## Cosa offre MoveVE
 
@@ -21,7 +21,7 @@ Monetti), e confronto con ACTV Live. Aggiornata al 4 dicembre 2026.
 | SEO | URL parlanti (`/it/fermate/piazzale-roma`), pagine guida statiche per le tratte più cercate (`/guida/aeroporto-venezia`), pagina `/marea`, `/alerts` |
 | Modello | Gratis, niente registrazione, niente pubblicità |
 
-## Punti di forza di ACTV Live (dove siamo già avanti)
+## Punti di forza di Bussolà (dove siamo già avanti)
 
 - **App Android nativa "Bussolà"** (MoveVE è solo PWA): notifiche locali,
   fermate monitorate, integrazione col sistema.

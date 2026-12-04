@@ -3,8 +3,8 @@
 class GtfsUpdateManager
 {
     private const DEFAULT_URL = 'https://actv.avmspa.it/sites/default/files/attachments/opendata/automobilistico/actv_aut.zip';
-    private const CRON_MARKER_START = '# BEGIN ACTV-LIVE GTFS UPDATE';
-    private const CRON_MARKER_END = '# END ACTV-LIVE GTFS UPDATE';
+    private const CRON_MARKER_START = '# BEGIN BUSSOLA GTFS UPDATE';
+    private const CRON_MARKER_END = '# END BUSSOLA GTFS UPDATE';
     private const TABLE_FILES = [
         'routes' => 'routes.txt',
         'trips' => 'trips.txt',

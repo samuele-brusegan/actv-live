@@ -1,10 +1,10 @@
 {
-    "name": "samuele-brusegan/actv-live",
+    "name": "samuele-brusegan/bussola",
     "type": "project",
     "license": "MIT",
     "autoload": {
         "psr-4": {
-            "SamueleBrusegan\\ActvLive\\": "src/"
+            "SamueleBrusegan\\Bussola\\": "src/"
         }
     },
     "authors": [

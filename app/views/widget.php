@@ -131,7 +131,7 @@
                 <h3 id="widget-stop-name"><?= te('ui.loading') ?></h3>
                 <div class="widget-stop-id" id="widget-stop-id"></div>
             </div>
-            <a class="widget-brand" href="/" target="_blank">ACTV Live</a>
+            <a class="widget-brand" href="/" target="_blank">Bussolà</a>
         </div>
         <div class="widget-body" id="widget-body">
             <div class="widget-loading">

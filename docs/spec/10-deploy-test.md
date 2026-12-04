@@ -10,7 +10,7 @@ L'installazione di produzione usa docker: `php-fpm` + `nginx` dietro
 ```nginx
 server {
     listen 80;
-    server_name actv-live.test;
+    server_name bussola.test;
     root /var/www/html/actv-live/public;
     index index.php index.html;
     autoindex on;
@@ -52,7 +52,7 @@ DB_PORT=3306
 DB_USER=...
 DB_PASS=...
 DB_NAME=actv
-URL_PATH=https://actv-live.test
+URL_PATH=https://bussola.test
 ADMIN_PASSWORD=changeme
 GTFS_URLS=https://actv.avmspa.it/sites/default/files/attachments/opendata/automobilistico/actv_aut.zip
 GTFS_PHP_CLI=/usr/local/bin/php

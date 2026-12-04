@@ -38,7 +38,7 @@ function getEmbedCode(stopId, stopName, options) {
 
     return '<iframe src="' + url + '" width="' + width + '" height="' + height + '" ' +
         'frameborder="0" style="border-radius:12px;border:none;" ' +
-        'title="ACTV Live - ' + (stopName || stopId) + '"></iframe>';
+        'title="Bussolà - ' + (stopName || stopId) + '"></iframe>';
 }
 
 /**

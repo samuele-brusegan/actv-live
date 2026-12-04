@@ -1,9 +1,9 @@
-# ACTV Live
+# Bussolà
 
 [![Test JavaScript](https://github.com/samuele-brusegan/actv-live/actions/workflows/test.yml/badge.svg)](https://github.com/samuele-brusegan/actv-live/actions/workflows/test.yml)
 [![Licenza MIT](https://img.shields.io/badge/licenza-MIT-green.svg)](LICENSE.md)
 
-ACTV Live è una web app per consultare il trasporto pubblico ACTV nell’area di
+Bussolà è una web app per consultare il trasporto pubblico ACTV nell’area di
 Venezia. Unisce dati statici GTFS, feed GTFS-RT e sorgenti ACTV per offrire
 orari, ricerca percorsi, fermate, mappa dei mezzi e dettagli delle corse.
 
@@ -106,7 +106,7 @@ Non committare mai `.env`. In produzione sostituire il valore di esempio di
 
 ## Dati GTFS e aggiornamenti
 
-ACTV Live usa due profili separati:
+Bussolà usa due profili separati:
 
 - `automobilistico` per autobus;
 - `navigation` per vaporetti e trasporto acqueo.

@@ -33,7 +33,7 @@ $seoLocaleAlt = I18n::lang() === 'en' ? 'it_IT' : 'en_US';
 	<link rel="alternate" hreflang="x-default" href="<?= htmlspecialchars($seoHrefIt, ENT_QUOTES, 'UTF-8') ?>">
 	<meta name="theme-color" content="#009E61">
 	<meta property="og:type" content="website">
-	<meta property="og:site_name" content="ACTV Live">
+	<meta property="og:site_name" content="Bussolà">
 	<meta property="og:locale" content="<?= $seoLocale ?>">
 	<meta property="og:locale:alternate" content="<?= $seoLocaleAlt ?>">
 	<meta property="og:title" content="<?= htmlspecialchars($seoTitle, ENT_QUOTES, 'UTF-8') ?>">
@@ -88,7 +88,7 @@ $seoLocaleAlt = I18n::lang() === 'en' ? 'it_IT' : 'en_US';
 	<link rel="icon" type="image/svg+xml" href="<?=URL_PATH?>/pwa/favicon.svg" />
 	<link rel="shortcut icon" href="<?=URL_PATH?>/pwa/favicon.ico" />
 	<link rel="apple-touch-icon" sizes="180x180" href="<?=URL_PATH?>/pwa/apple-touch-icon.png" />
-	<meta name="apple-mobile-web-app-title" content="Actv Live" />
+	<meta name="apple-mobile-web-app-title" content="Bussolà" />
 	<link rel="manifest" href="<?=URL_PATH?>/pwa/site.webmanifest" />
 
 	<link rel="stylesheet" href="<?=URL_PATH?>/css/cookie-notice.css">

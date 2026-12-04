@@ -1,7 +1,7 @@
 {
-  "name": "actv-live",
+  "name": "bussola",
   "version": "1.0.0",
-  "description": "Web app ACTV per orari, percorsi, fermate e monitoraggio realtime del trasporto pubblico veneziano.",
+  "description": "Bussolà — orari, percorsi, fermate e monitoraggio realtime del trasporto pubblico ACTV a Venezia.",
   "main": "index.js",
   "directories": {
     "doc": "docs"

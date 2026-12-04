@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <?php $SEO = ['title' => 'Gestione Log ed Eccezioni - ACTV Live', 'robots' => 'noindex,nofollow']; ?>
+    <?php $SEO = ['title' => 'Gestione Log ed Eccezioni - Bussolà', 'robots' => 'noindex,nofollow']; ?>
     <?php require COMMON_HTML_HEAD; ?>
     <link rel="stylesheet" href="/css/admin-shell.css">
     <style>

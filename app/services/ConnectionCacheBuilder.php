@@ -40,7 +40,7 @@ class ConnectionCacheBuilder {
         // persistente.
         if (is_dir($this->plannerDir) && !is_writable($this->plannerDir)) {
             $this->plannerDir = rtrim(sys_get_temp_dir(), '/')
-                . '/actv-live-planner-' . substr(sha1(BASE_PATH), 0, 12);
+                . '/bussola-planner-' . substr(sha1(BASE_PATH), 0, 12);
             $path = $this->pathForDate($date);
             if ($this->isFresh($path)) return $path;
         }

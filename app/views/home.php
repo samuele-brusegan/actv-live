@@ -12,7 +12,7 @@
             'jsonld' => [
                 '@context' => 'https://schema.org',
                 '@type' => 'WebApplication',
-                'name' => 'ACTV Live',
+                'name' => 'Bussolà',
                 'applicationCategory' => 'TravelApplication',
                 'operatingSystem' => 'Web',
                 'inLanguage' => ['it', 'en'],
@@ -38,7 +38,7 @@
 
         <!-- Header -->
         <div class="header-green">
-            <div class="brand-lockup"><span>ACTV Live</span></div>
+            <div class="brand-lockup"><span>Bussolà</span></div>
             <h1 class="header-title"><?= t('home.title') ?></h1>
             <p class="header-subtitle"><?= te('home.subtitle') ?></p>
             <div class="theme-toggle" style="position: absolute; top: 20px; right: 20px;">

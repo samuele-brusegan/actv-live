@@ -1,6 +1,6 @@
 # API Reference
 
-Le API di ACTV Live sono esposte sotto `/api` e usano il database GTFS
+Le API di Bussolà sono esposte sotto `/api` e usano il database GTFS
 configurato dall'applicazione.
 
 ## Convenzioni
@@ -686,6 +686,6 @@ produce `502`.
 ## Endpoint non API
 
 Le sorgenti esterne `oraritemporeale.actv.it` chiamate dal frontend non sono
-proxy gestiti da ACTV Live e non fanno parte di questo contratto. Gli endpoint
+proxy gestiti da Bussolà e non fanno parte di questo contratto. Gli endpoint
 `/api/tm/*` citati in versioni precedenti della documentazione non sono
 registrati dal router corrente.

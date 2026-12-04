@@ -20,7 +20,7 @@
 
         <header class="ha-hero">
             <div class="ha-hero-top">
-                <span class="ha-brand">ACTV Live</span>
+                <span class="ha-brand">Bussolà</span>
                 <button class="theme-button ha-theme" onclick="toggleTheme()" aria-label="<?= te('ui.changeTheme') ?>">
                     <img src="/svg/light_mode.svg" alt="" id="theme-icon">
                 </button>
