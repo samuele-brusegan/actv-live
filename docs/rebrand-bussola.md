@@ -41,30 +41,36 @@ procedura).
 - La parola "ACTV" quando indica l'operatore o i dati (SEO: gli utenti
   cercano "orari ACTV").
 
-## Da fare — checklist migrazione dominio
+## Migrazione dominio — stato
 
-In ordine; i primi due punti richiedono accesso a DNS e nginxpm (porta 81):
+**Fatto il 4 dicembre 2026:**
 
-1. [ ] **DNS**: record A `bussola.brusegan.it` → `89.168.19.150`
-       (non c'è wildcard su brusegan.it).
-2. [ ] **nginx-proxy-manager**: proxy host `bussola.brusegan.it` →
-       `webserver_nginx:80` (stessa destinazione di actv-live), certificato
-       Let's Encrypt, Force SSL. Mantenere attivo anche
-       `actv-live.brusegan.it` verso lo stesso backend.
-3. [ ] Attivare il blocco redirect 301 commentato in
-       `conf.d/actv-live.conf` e `docker exec webserver_nginx nginx -s reload`.
-4. [ ] `.env`: `URL_PATH=https://bussola.brusegan.it` (aggiorna canonical,
-       og:url, sitemap.xml). Fino ad allora i canonical restano sul vecchio
-       dominio, corretto finché è quello servito.
-5. [ ] Google Search Console: funzione "Cambio di indirizzo" + nuova
-       proprietà; GA property G-56Z18G0ZJT: rinominare il nome visualizzato.
-6. [ ] Umami (se usato): aggiornare nome/dominio del sito tracciato.
-7. [ ] GitHub: rinominare repo `actv-live` → `bussola` (opzionale; i vecchi
-       URL restano validi via redirect).
-8. [ ] Verificare asset grafici: icone PWA e feature graphic recano il
-       vecchio nome? Rigenerare se necessario.
-9. [ ] Eventuale rinominazione dir `sites/actv-live` → `sites/bussola` +
-       `root` nella conf nginx (cosmetico, fare con calma).
+1. [x] **DNS**: `bussola CNAME vps.brusegan.it` creato nel pannello Tophost
+       (cp.tophost.it → Gestione DNS), attivo sul nameserver autoritativo.
+2. [x] **nginx-proxy-manager**: proxy host `bussola.brusegan.it` →
+       `webserver_nginx:80` con certificato Let's Encrypt (creato via API,
+       proxy_host id 36, cert id 47), SSL forzato.
+3. [x] **Redirect**: `conf.d/actv-live.conf` accetta entrambi i nomi e fa
+       301 dal vecchio dominio per le pagine; **`/api/*` resta servita
+       senza redirect** perché le app Bussolà già installate chiamano
+       `actv-live.brusegan.it` (un 301 convertirebbe i POST in GET).
+4. [x] `.env`: `URL_PATH=https://bussola.brusegan.it` → canonical, og:url
+       e sitemap puntano al nuovo dominio.
+5. [x] App Flutter `bussola`: `defaultBaseUrl` aggiornato al nuovo dominio
+       (efficace dalla prossima release; quelle installate continuano a
+       usare l'API sul vecchio dominio).
+
+**Ancora da fare:**
+
+- [ ] Google Search Console: funzione "Cambio di indirizzo" + nuova
+      proprietà; GA property G-56Z18G0ZJT: rinominare il nome visualizzato.
+- [ ] Umami (se usato): aggiornare nome/dominio del sito tracciato.
+- [ ] GitHub: rinominare repo `actv-live` → `bussola` (opzionale; i vecchi
+      URL restano validi via redirect).
+- [ ] Verificare asset grafici: icone PWA e feature graphic recano il
+      vecchio nome? Rigenerare se necessario.
+- [ ] Eventuale rinominazione dir `sites/actv-live` → `sites/bussola` +
+      `root` nella conf nginx (cosmetico, fare con calma).
 
 ## Voci marketing collegate
 
