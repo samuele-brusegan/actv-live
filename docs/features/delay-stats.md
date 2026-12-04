@@ -26,3 +26,18 @@ such as average/worst delay broken down **by line, by stop, and by time-of-day b
 
 - Data is per-device and per-browser (not shared, not synced).
 - Statistics are only as complete as the pages the user has visited.
+
+## Raccolta lato server (Delay Intelligence, fase 0)
+
+Oltre allo storico client-side in localStorage, le osservazioni GTFS-RT vengono
+campionate anche lato server:
+
+- `scripts/rt_collector_tick.php` (cron ogni 60-90 s): scarica i trip updates
+  dei servizi `automobilistico` e `navigation` tramite
+  `GtfsRealtime::collectStopObservations()` e inserisce le osservazioni
+  per-stop in `rt_observations` (retention 90 giorni).
+- `scripts/rt_aggregate_daily.php` (cron giornaliero): aggrega il giorno
+  precedente in `delay_daily_stats` (median, p90, mean, samples per
+  route+stop+fascia oraria+tipo giorno) per lo storico lungo.
+- `GET /api/delay-stats?route_id=<id>[&stop_id=<id>][&days=N]`: mediana, p90,
+  media e distribuzione per bande di ritardo sulle osservazioni recenti.

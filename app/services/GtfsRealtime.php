@@ -131,6 +131,50 @@ class GtfsRealtime
         return $out;
     }
 
+    /**
+     * Per-stop delay observations sampled from the tripUpdates feed
+     * (Delay Intelligence, fase 0). Each row: service, trip_id, route_id,
+     * stop_id, stop_sequence, status, delay_seconds, event_ts.
+     */
+    public static function collectStopObservations(string $service): array
+    {
+        if (!isset(self::URLS[$service])) return [];
+        return self::stopTimeUpdates(self::download(self::URLS[$service]['updates']), $service);
+    }
+
+    private static function stopTimeUpdates(string $raw, string $service): array
+    {
+        $out = [];
+        foreach (self::messages(self::fieldMessages($raw, 2)) as $entity) {
+            $update = self::fieldMessage($entity, 3);
+            if ($update === null) continue;
+            $trip = self::fieldMessage($update, 1);
+            $tripId = self::stringField($trip, 1);
+            $routeId = self::stringField($trip, 5);
+            $relationship = self::varintField($trip, 3) === 3 ? 'cancelled' : 'active';
+            // stop_time_update è il campo 2 della spec; il reader legacy legge
+            // anche il campo 4: controlliamo entrambi per robustezza.
+            $stopUpdates = self::fieldMessages($update, 2);
+            if (empty($stopUpdates)) $stopUpdates = self::fieldMessages($update, 4);
+            foreach ($stopUpdates as $f) {
+                if (($f['wire'] ?? null) !== 2 || !is_string($f['value'] ?? null)) continue;
+                $su = $f['value'];
+                $event = self::fieldMessage($su, 2) ?: self::fieldMessage($su, 3);
+                $out[] = [
+                    'service' => $service,
+                    'trip_id' => $tripId,
+                    'route_id' => $routeId,
+                    'stop_id' => self::stringField($su, 4),
+                    'stop_sequence' => self::varintField($su, 1),
+                    'status' => $relationship,
+                    'delay_seconds' => $event !== null ? self::signedInt32(self::varintField($event, 1)) : 0,
+                    'event_ts' => $event !== null ? self::varintField($event, 2) : null,
+                ];
+            }
+        }
+        return $out;
+    }
+
     private static function messages(array $fields): array { return array_values(array_filter(array_map(fn($f) => $f['wire'] === 2 ? $f['value'] : null, $fields), 'is_string')); }
     private static function fieldMessages(string $data, int $wanted): array { return self::fields($data, $wanted); }
     private static function fieldMessage(string $data, int $wanted): ?string { foreach (self::fields($data, $wanted) as $f) if ($f['wire'] === 2) return $f['value']; return null; }

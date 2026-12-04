@@ -171,6 +171,58 @@ class ApiController {
         }
     }
 
+    /**
+     * Delay Intelligence (fase 0/1): statistiche di ritardo aggregate per
+     * route_id (e opzionalmente stop_id) dalle osservazioni campionate da
+     * scripts/rt_collector_tick.php. Parametro days opzionale (default 30).
+     */
+    function delayStats() {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: public, max-age=300');
+        $routeId = trim((string)($_GET['route_id'] ?? ''));
+        $stopId = trim((string)($_GET['stop_id'] ?? ''));
+        $days = max(1, min(90, (int)($_GET['days'] ?? 30)));
+        if ($routeId === '') {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'error' => 'Parametro route_id obbligatorio']);
+            return;
+        }
+        try {
+            $db = $this->getDb();
+            $params = [$routeId];
+            $sql = "SELECT delay_seconds FROM rt_observations
+                    WHERE route_id = ? AND status <> 'cancelled'
+                      AND collected_at >= DATE_SUB(NOW(), INTERVAL {$days} DAY)";
+            if ($stopId !== '') { $sql .= ' AND stop_id = ?'; $params[] = $stopId; }
+            $sql .= ' ORDER BY delay_seconds LIMIT 50000';
+            $delays = array_map(static fn($r) => (int)$r['delay_seconds'], $db->query($sql, $params));
+            $n = count($delays);
+            if ($n === 0) {
+                echo json_encode(['success' => true, 'route_id' => $routeId, 'stop_id' => $stopId ?: null, 'days' => $days, 'samples' => 0]);
+                return;
+            }
+            $median = $delays[intdiv($n - 1, 2)];
+            $p90 = $delays[(int)ceil(0.9 * $n) - 1];
+            $byBand = [];
+            foreach ($delays as $d) { $band = $d <= 0 ? 'on_time_or_early' : ($d <= 300 ? 'minor' : ($d <= 900 ? 'moderate' : 'severe')); $byBand[$band] = ($byBand[$band] ?? 0) + 1; }
+            echo json_encode([
+                'success' => true,
+                'route_id' => $routeId,
+                'stop_id' => $stopId ?: null,
+                'days' => $days,
+                'samples' => $n,
+                'median_delay_s' => $median,
+                'p90_delay_s' => $p90,
+                'mean_delay_s' => (int)round(array_sum($delays) / $n),
+                'bands' => $byBand,
+            ]);
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['success' => false, 'error' => 'Statistiche ritardi non disponibili.']);
+            Logger::log('EXCEPTION', 'Delay stats: ' . $e->getMessage(), __FILE__, __LINE__);
+        }
+    }
+
     private function ensureBetaTestersTable(): void {
         $this->getDb()->query("CREATE TABLE IF NOT EXISTS beta_testers (
             id INT AUTO_INCREMENT PRIMARY KEY,

@@ -66,6 +66,7 @@ $router->add('/api/stop-upcoming'       , 'ApiController', 'stopUpcoming');
 $router->add('/api/delete-cookie'       , 'ApiController', 'deleteCookie');
 $router->add('/api/feedback'            , 'ApiController', 'feedback');
 $router->add('/api/beta-tester'         , 'ApiController', 'betaTester');
+$router->add('/api/delay-stats'          , 'ApiController', 'delayStats');
 
 // === API Admin ===
 $router->add('/api/admin/gtfs-update/status', 'ApiController', 'adminGtfsUpdateStatus');
