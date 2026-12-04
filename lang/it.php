@@ -40,6 +40,8 @@ return [
     'meta.privacy.title' => 'Privacy e dati — ACTV Live',
     'meta.privacy.desc' => 'Quali dati salva ACTV Live, dove, e come eliminarli.',
     'meta.widget.title' => 'ACTV Live Widget',
+    'meta.beta.title' => 'Diventa tester dell\'app Android Bussolà | ACTV Live',
+    'meta.beta.desc' => 'Iscriviti al beta test dell\'app Android Bussolà: prova in anteprima orari e posizioni ACTV in tempo reale sul telefono.',
 
     // === UI comune ===
     'ui.backHome' => 'Torna alla home',
@@ -280,6 +282,25 @@ return [
     'feedback.emailPh' => 'Per eventuale risposta',
     'feedback.submit' => 'Invia feedback',
 
+    // === Beta tester ===
+    'beta.title' => 'Diventa beta tester',
+    'beta.subtitle' => 'Prova in anteprima l\'app Android &laquo;Bussol&agrave;&raquo;.',
+    'beta.intro' => 'L\'app Android <strong>Bussol&agrave;</strong> porta gli orari ACTV in tempo reale sul telefono. Lascia l\'email del tuo account Google: ti aggiungeremo all\'elenco dei tester del Play Store.',
+    'beta.step1' => 'Lascia l\'email associata al tuo account Google (quella che usi sul Play Store).',
+    'beta.step2' => 'Quando il test si apre, ricevi l\'invito direttamente da Google Play.',
+    'beta.step3' => 'Installi l\'app, provi le novit&agrave; in anteprima e ci mandi feedback.',
+    'beta.email' => 'Email account Google',
+    'beta.emailPh' => 'nome@gmail.com',
+    'beta.emailHint' => 'Deve essere l\'email dell\'account Google che usi sul Play Store.',
+    'beta.name' => 'Nome (facoltativo)',
+    'beta.submit' => 'Iscriviti al beta test',
+    'beta.optIn' => 'Attiva il test sul Play Store',
+    'beta.openStore' => 'Apri la pagina sul Play Store',
+    'beta.privacyNote' => 'Usiamo la tua email solo per aggiungerti all\'elenco tester di Google Play: niente newsletter né pubblicit&agrave;. Per rimuoverla scrivici dalla pagina feedback.',
+    'beta.homeTitle' => 'App Android in arrivo',
+    'beta.homeCta' => 'Diventa tester',
+    'beta.homeCtaSub' => 'Prova &laquo;Bussol&agrave;&raquo; in anteprima',
+
     // === Crediti ===
     'credits.title' => 'Crediti e licenze',
     'credits.subtitle' => 'Attribuzioni, dati e software di terze parti.',
@@ -329,7 +350,8 @@ return [
     'privacy.feedbackSec' => 'Feedback',
     'privacy.feedbackP1' => 'I messaggi inviati da <a href="/feedback">/feedback</a> (sito o app) sono salvati nel database dell\'app. Non lasciare dati personali se non necessario.',
     'privacy.feedbackP2' => 'Per domande o richieste sui tuoi dati scrivici tramite la pagina <a href="/feedback">feedback</a>.',
-    'privacy.updated' => 'Ultimo aggiornamento: 6 novembre 2026',
+    'privacy.betaP' => 'Se ti iscrivi al beta test Android dalla pagina <a href="/beta">/beta</a>, salviamo sul server solo l\'email che hai lasciato (serve ad aggiungerti all\'elenco tester di Google Play). Per rimuoverla, scrivici dal modulo feedback.',
+    'privacy.updated' => 'Ultimo aggiornamento: 4 dicembre 2026',
 
     // === Home alt ===
     'homeAlt.navAria' => 'Funzioni principali',

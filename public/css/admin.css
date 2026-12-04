@@ -252,3 +252,4 @@ body {
     font-size: 13px;
     opacity: 0.8;
 }
+.beta-emails { width:100%; font-family:monospace; font-size:12px; border:1px solid var(--actv-border,#ccc); border-radius:8px; padding:8px; }

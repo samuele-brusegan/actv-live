@@ -41,6 +41,22 @@ function associativeArrayToTable(array $array) {
 }
 
 /**
+ * Converts a stop/station name into a URL-safe slug (lowercase ASCII, dashes).
+ * Used for SEO-friendly URLs like /fermata/piazzale-roma.
+ */
+function actv_slugify(string $name): string {
+    static $map = [
+        'à'=>'a','á'=>'a','â'=>'a','ä'=>'a','è'=>'e','é'=>'e','ê'=>'e','ë'=>'e',
+        'ì'=>'i','í'=>'i','î'=>'i','ï'=>'i','ò'=>'o','ó'=>'o','ô'=>'o','ö'=>'o',
+        'ù'=>'u','ú'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n','ß'=>'ss',
+        "'"=>'','’'=>'','`'=>'',
+    ];
+    $s = strtr(mb_strtolower(trim($name), 'UTF-8'), $map);
+    $s = preg_replace('/[^a-z0-9]+/', '-', $s);
+    return trim((string) $s, '-');
+}
+
+/**
  * Translates a key using the active language (see I18n).
  */
 function t(string $key, array $replace = []): string {

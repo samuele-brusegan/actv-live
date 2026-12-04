@@ -128,6 +128,12 @@
                     ✎ <?= te('feedback.title') ?>
                 </a>
             </div>
+
+            <section class="home-welcome" aria-labelledby="home-beta-title">
+                <div class="eyebrow">Android</div>
+                <h2 id="home-beta-title"><?= te('beta.homeTitle') ?></h2>
+                <a class="home-primary-action" href="/beta"><span class="action-symbol">▶</span><span><strong><?= te('beta.homeCta') ?></strong><small><?= t('beta.homeCtaSub') ?></small></span><span aria-hidden="true">›</span></a>
+            </section>
             <div id="important-info-btn" class="hidden">!</div>
             <div id="important-info-toast" style="display: none;"></div>
 

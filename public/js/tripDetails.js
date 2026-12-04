@@ -1707,7 +1707,9 @@ function updateSingleStopInTimeline(stop, selectedStopIdx, domEl = null) {
             ? stop.data_url.split("-").slice(0, -2).join("-")
             : String(stop.stop_id);
         stopEl.onclick = () => {
-            window.location.href = `/aut/stops/stop?id=${stopIdShort}&name=${stopNameEscaped}`;
+            window.location.href = (typeof actvStopUrl === 'function' && stop.stop_name)
+                ? actvStopUrl(stop.stop_name)
+                : `/aut/stops/stop?id=${stopIdShort}&name=${stopNameEscaped}`;
         };
     } catch (e) {
         console.warn(e);

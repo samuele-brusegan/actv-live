@@ -115,8 +115,8 @@
                             }, $station['lines'] ?? [])))));
                         ?>
                         
-                        <a href="/aut/stops/stop?id=<?= urlencode($strIds) ?>&name=<?= urlencode($station['name']) ?>" 
-                        class="stop-card station-item" 
+                        <a href="/fermata/<?= actv_slugify($station['name']) ?>"
+                        class="stop-card station-item"
                         data-name="<?= htmlspecialchars(strtoupper($station['name'])) ?>"
                         data-all-ids='<?= $allIdsJson ?>'
                         data-service="bus"
@@ -197,7 +197,7 @@
                     grouped.forEach(stop => {
                         const ids = stop.ids.join('-');
                         const card = document.createElement('a');
-                        card.href = `/aut/stops/stop?id=${encodeURIComponent(ids)}&name=${encodeURIComponent(stop.name)}`;
+                        card.href = typeof actvStopUrl === 'function' ? actvStopUrl(stop.name) : `/aut/stops/stop?id=${encodeURIComponent(ids)}&name=${encodeURIComponent(stop.name)}`;
                         card.className = 'stop-card station-item navigation-station-item';
                         card.dataset.name = stop.name.toUpperCase();
                         card.dataset.allIds = JSON.stringify(stop.ids);
@@ -350,7 +350,7 @@
                         </div>
                     `;
                     card.addEventListener('click', () => {
-                        window.location.href = `/aut/stops/stop?id=${JSON.parse(card.getAttribute('data-all-ids')).join('-')}&name=${station.stop_name}`;
+                        window.location.href = typeof actvStopUrl === 'function' ? actvStopUrl(station.stop_name) : `/aut/stops/stop?id=${JSON.parse(card.getAttribute('data-all-ids')).join('-')}&name=${station.stop_name}`;
                     });
                     stationsList.appendChild(card);
                 });
@@ -435,7 +435,7 @@
                         const nm = (clone.querySelector('.stop-name')?.textContent || '').trim();
                         clone.style.cursor = 'pointer';
                         clone.addEventListener('click', () => {
-                            try { window.location.href = '/aut/stops/stop?id=' + JSON.parse(ids).join('-') + '&name=' + encodeURIComponent(nm); } catch (e) {}
+                            try { window.location.href = typeof actvStopUrl === 'function' && nm ? actvStopUrl(nm) : '/aut/stops/stop?id=' + JSON.parse(ids).join('-') + '&name=' + encodeURIComponent(nm); } catch (e) {}
                         });
                     }
                     list.appendChild(clone);

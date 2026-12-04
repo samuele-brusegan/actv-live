@@ -162,7 +162,7 @@
 
         document.getElementById('widget-stop-name').textContent = stopName || <?= json_encode(t('widget.stopFallback')) ?> + ' ' + stopId;
         document.getElementById('widget-stop-id').textContent = stopId;
-        document.getElementById('widget-link').href = '/aut/stops/stop?id=' + encodeURIComponent(stopId) + '&name=' + encodeURIComponent(stopName);
+        document.getElementById('widget-link').href = (typeof actvStopUrl === 'function' && stopName) ? actvStopUrl(stopName) : '/aut/stops/stop?id=' + encodeURIComponent(stopId) + '&name=' + encodeURIComponent(stopName);
 
         function getBadgeClass(line) {
             var parts = (line || '').split('_');

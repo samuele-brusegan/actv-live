@@ -69,6 +69,7 @@
             <h2><?= te('privacy.feedbackSec') ?></h2>
             <p><?= t('privacy.feedbackP1') ?></p>
             <p><?= t('privacy.feedbackP2') ?></p>
+            <p><?= t('privacy.betaP') ?></p>
         </section>
 
         <p style="text-align:center;color:#888;font-size:13px;"><?= te('privacy.updated') ?></p>

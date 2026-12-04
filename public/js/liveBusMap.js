@@ -904,7 +904,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="bus-popup-direction">→ ${bus.trip_headsign}</div>
                 <div style="font-size:10px;margin-bottom:8px">${rtStatus}</div>
                 ${pos.nextStop
-                    ? `<a href="https://actv-live.test/aut/stops/stop?${params}" class="bus-popup-next">Prossima: ${pos.nextStop}</a>`
+                    ? `<a href="${typeof actvStopUrl === 'function' ? actvStopUrl(nextStop_noCapolinea) : `/aut/stops/stop?${params}`}" class="bus-popup-next">Prossima: ${pos.nextStop}</a>`
                     : ''
                 }
                 ${nextTime ? `<div class="bus-popup-time">${actvT('js.live.schedTime','Orario previsto: ')}${nextTime}</div>` : ''}

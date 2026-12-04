@@ -2,10 +2,10 @@
  * Gestione della visualizzazione dei passaggi per una specifica fermata.
  */
 
-// Estrazione parametri dall'URL
+// Estrazione parametri dall'URL; su /fermata/{slug} arrivano da window.ACTV_STOP_*
 const urlParams = new URLSearchParams(window.location.search);
-const stationId = urlParams.get('id');
-const rawStationName = urlParams.get('name');
+const stationId = urlParams.get('id') || window.ACTV_STOP_ID || null;
+const rawStationName = urlParams.get('name') || window.ACTV_STOP_NAME || null;
 const stationName = rawStationName ? decodeURIComponent(rawStationName) : null;
 
 /**

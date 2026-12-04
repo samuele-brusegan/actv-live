@@ -35,7 +35,7 @@ function createFavoriteCardHTML(stop) {
     ).join('');
 
     return `
-        <a href="/aut/stops/stop?id=${ids.join('-')}&name=${encodedName}" class="stop-card">
+        <a href="${typeof actvStopUrl === 'function' ? actvStopUrl(stop.name) : `/aut/stops/stop?id=${ids.join('-')}&name=${encodedName}`}" class="stop-card">
             <div class="d-flex align-items-center w-100">
                 <div class="id-badges-container">
                     ${idBadges}
@@ -170,7 +170,7 @@ function updateNearbyUI(near, map, userPos) {
         const idBadges = ids.map(id => `<div class="id-badge-small">${id}</div>`).join('');
 
         return `
-            <a href="/aut/stops/stop?id=${ids.join('-')}&name=${encodeURIComponent(stop.name)}" class="stop-card">
+            <a href="${typeof actvStopUrl === 'function' ? actvStopUrl(stop.name) : `/aut/stops/stop?id=${ids.join('-')}&name=${encodeURIComponent(stop.name)}`}" class="stop-card">
                 <div class="d-flex align-items-center w-100">
                     <div class="id-badges-container">${idBadges}</div>
                     <div class="stop-info ms-3">
@@ -194,7 +194,7 @@ function createPopupContent(station, includeDist = false) {
     return `
         <b>Stazione:</b> ${station.name}<br>
         ${includeDist ? `Distanza: ${station.distance.toFixed(2)} km<br>` : ''}
-        <a href="/aut/stops/stop?id=${cleanId}&name=${encodeURIComponent(station.name)}">Vedi passaggi</a>
+        <a href="${typeof actvStopUrl === 'function' ? actvStopUrl(station.name) : `/aut/stops/stop?id=${cleanId}&name=${encodeURIComponent(station.name)}`}">Vedi passaggi</a>
     `;
 }
 
@@ -301,7 +301,9 @@ function showStrikeModal(stops, noticeText = '') {
 
     const stopLinks = stops.map(s => {
         const label = s.name || `${actvT('js.home.stop','Fermata')} ${s.id}`;
-        const href = `/aut/stops/stop?id=${encodeURIComponent(s.id)}&name=${encodeURIComponent(label)}`;
+        const href = (typeof actvStopUrl === 'function' && s.name)
+            ? actvStopUrl(s.name)
+            : `/aut/stops/stop?id=${encodeURIComponent(s.id)}&name=${encodeURIComponent(label)}`;
         return `<a class="strike-stop-link" href="${href}"><span class="strike-stop-name">${label}</span><span class="strike-stop-id">#${s.id}</span></a>`;
     }).join('');
 

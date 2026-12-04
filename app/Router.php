@@ -25,8 +25,8 @@ class Router {
             $path = '/';
         }
 
-        if (array_key_exists($path, $this->routes)) {
-            $route = $this->routes[$path];
+        $route = $this->routes[$path] ?? $this->matchPattern($path);
+        if ($route !== null) {
             $controllerName = $route['controller'];
             $actionName = $route['action'];
 			$params = $route['params'];
@@ -44,6 +44,20 @@ class Router {
                 echo "<pre>Pagina non trovata!</pre>";
             }
         }
+    }
+
+    // Abbina il path a rotte con placeholder {nome} (es. /fermata/{slug})
+    private function matchPattern(string $path): ?array {
+        foreach ($this->routes as $pattern => $route) {
+            if (!str_contains($pattern, '{')) continue;
+            $regex = preg_quote($pattern, '#');
+            $regex = preg_replace('/\\\\{([a-zA-Z_][a-zA-Z0-9_]*)\\\\}/', '(?P<$1>[^/]+)', $regex);
+            if (preg_match('#^' . $regex . '$#', $path, $m)) {
+                $route['params'] = array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
+                return $route;
+            }
+        }
+        return null;
     }
 
     public function list() : array {

@@ -171,6 +171,51 @@ class ApiController {
         }
     }
 
+    private function ensureBetaTestersTable(): void {
+        $this->getDb()->query("CREATE TABLE IF NOT EXISTS beta_testers (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            email VARCHAR(190) NOT NULL,
+            name VARCHAR(120) NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'pending',
+            ip_hash CHAR(64) NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_beta_email (email),
+            INDEX idx_beta_status (status),
+            INDEX idx_beta_created (created_at)
+        )");
+    }
+
+    function betaTester() {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo json_encode(['success'=>false,'error'=>'Metodo non consentito']); return; }
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        if (!is_array($data)) $data = $_POST;
+        if (!empty($data['website'])) { echo json_encode(['success'=>true]); return; }
+        $email = mb_strtolower(trim((string)($data['email'] ?? '')));
+        if ($email === '' || mb_strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            http_response_code(422); echo json_encode(['success'=>false,'error'=>'Inserisci un indirizzo email valido (quello del tuo account Google).']); return;
+        }
+        $name = mb_substr(trim((string)($data['name'] ?? '')), 0, 120);
+        try {
+            $db = $this->getDb();
+            $this->ensureBetaTestersTable();
+            $existing = $db->query('SELECT id FROM beta_testers WHERE email = ?', [$email]);
+            if (!empty($existing)) {
+                echo json_encode(['success'=>true,'message'=>'Questa email è già registrata: ti avviseremo appena il test si apre.','already'=>true]);
+                return;
+            }
+            $db->query('INSERT INTO beta_testers (email, name, ip_hash) VALUES (?, ?, ?)', [
+                $email, $name !== '' ? $name : null,
+                hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'))
+            ]);
+            echo json_encode(['success'=>true,'message'=>'Iscrizione registrata! Ti avviseremo appena il test Android si apre.']);
+        } catch (Throwable $e) {
+            http_response_code(500); echo json_encode(['success'=>false,'error'=>'Impossibile registrare l\'iscrizione in questo momento.']);
+            Logger::log('EXCEPTION', 'Beta tester insert: ' . $e->getMessage(), __FILE__, __LINE__);
+        }
+    }
+
     // Refactored from dbControll::api_gtfsIdentify
     function api_gtfsIdentify() {
         if (!isset($_GET['return'])) {

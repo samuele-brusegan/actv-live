@@ -15,6 +15,7 @@ require_once BASE_PATH . '/public/commons/head.php';
                 <a href="/admin/gtfs-update" class="admin-action">Aggiornamento GTFS</a>
                 <a href="/admin/gtfs-rt-inspector" class="admin-action">GTFS-RT Inspector</a>
                 <a href="/admin/feedback" class="admin-action">Feedback</a>
+                <a href="/admin/beta-testers" class="admin-action">Beta tester</a>
             </nav>
             <div class="last-update" id="last-update">In attesa di dati...</div>
         </div>

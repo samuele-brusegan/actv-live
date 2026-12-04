@@ -50,6 +50,7 @@ $seoLocaleAlt = I18n::lang() === 'en' ? 'it_IT' : 'en_US';
 	<script>window.ACTV_LANG = <?= json_encode(I18n::lang()) ?>;</script>
 	<script src="/js/i18n-dict.js"></script>
 	<script src="/js/i18n.js"></script>
+	<script src="/js/slug.js"></script>
 	<script src="/js/lang-switcher.js" defer></script>
 
 	<!-- Google tag (gtag.js) — caricato solo dopo consenso cookie -->

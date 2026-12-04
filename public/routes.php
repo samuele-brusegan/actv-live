@@ -14,6 +14,7 @@ $router->add('/station-selector'        , 'Controller', 'stationSelector');
 $router->add('/route-results'           , 'Controller', 'routeResults');
 $router->add('/route-details'           , 'Controller', 'routeDetails');
 $router->add('/stopList'                , 'Controller', 'stops');
+$router->add('/fermata/{slug}'          , 'Controller', 'stopBySlug');
 $router->add('/aut/stops/stop'          , 'Controller', 'stop');
 $router->add('/lines-map'               , 'Controller', 'linesMap');
 $router->add('/live-map'                , 'Controller', 'liveMap');
@@ -27,6 +28,7 @@ $router->add('/trip-finder'             , 'Controller', 'tripFinder');
 $router->add('/delete-cookie'           , 'Controller', 'deleteCookie');
 $router->add('/privacy'                 , 'Controller', 'deleteCookie');
 $router->add('/feedback'                , 'Controller', 'feedback');
+$router->add('/beta'                    , 'Controller', 'betaTester');
 $router->add('/credits'                 , 'Controller', 'credits');
 $router->add('/sitemap.xml'             , 'Controller', 'sitemap');
 $router->add('/robots.txt'              , 'Controller', 'robotsTxt');
@@ -40,6 +42,7 @@ $router->add('/admin/database-health'   , 'Controller', 'adminDatabaseHealth');
 $router->add('/admin/gtfs-update'       , 'Controller', 'adminGtfsUpdate');
 $router->add('/admin/gtfs-rt-inspector' , 'Controller', 'adminGtfsRealtimeInspector');
 $router->add('/admin/feedback'          , 'Controller', 'adminFeedback');
+$router->add('/admin/beta-testers'      , 'Controller', 'adminBetaTesters');
 
 // === API ===
 $router->add('/api/plan-route'          , 'ApiController', 'planRoute');
@@ -62,6 +65,7 @@ $router->add('/api/line-trips'          , 'ApiController', 'lineTrips');
 $router->add('/api/stop-upcoming'       , 'ApiController', 'stopUpcoming');
 $router->add('/api/delete-cookie'       , 'ApiController', 'deleteCookie');
 $router->add('/api/feedback'            , 'ApiController', 'feedback');
+$router->add('/api/beta-tester'         , 'ApiController', 'betaTester');
 
 // === API Admin ===
 $router->add('/api/admin/gtfs-update/status', 'ApiController', 'adminGtfsUpdateStatus');

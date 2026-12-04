@@ -34,7 +34,11 @@ if ($stopName === '' && $stopGeo) {
 }
 
 $SEO = $stopName !== ''
-    ? ['title' => t('meta.stop.title', ['name' => $stopName]), 'desc' => t('meta.stop.desc', ['name' => $stopName])]
+    ? [
+        'title' => t('meta.stop.title', ['name' => $stopName]),
+        'desc' => t('meta.stop.desc', ['name' => $stopName]),
+        'canonicalPath' => '/fermata/' . actv_slugify($stopName),
+    ]
     : ['title' => t('meta.stop.fallbackTitle'), 'desc' => t('meta.stop.fallbackDesc')];
 
 if ($stopGeo && $stopName !== '') {
@@ -52,6 +56,12 @@ if ($stopGeo && $stopName !== '') {
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <?php require COMMON_HTML_HEAD; ?>
+        <script>
+            // Risolti dal server: servono a stop.js quando la pagina è aperta
+            // tramite l'URL SEO-friendly /fermata/{slug} (senza query string).
+            window.ACTV_STOP_ID = <?= json_encode($stopIdParam) ?>;
+            window.ACTV_STOP_NAME = <?= json_encode($stopName) ?>;
+        </script>
         <link rel="stylesheet" href="/css/structure/structure-stop.css">
         <link rel="stylesheet" href="/css/stop.css">
         <link rel="stylesheet" href="/css/home.css">
@@ -59,7 +69,7 @@ if ($stopGeo && $stopName !== '') {
         <script src="/js/notifications.js"></script>
         <script src="/js/widget.js"></script>
         <script src="/js/delayHistory.js"></script>
-        <script src="/js/stop.js"></script>
+        <script src="/js/stop.js?v=2"></script>
     </head>
     <body>
 

@@ -38,6 +38,15 @@ mentre le implementazioni sono nei controller e nei service sotto `app/`.
 - [Statistiche ritardi](features/delay-stats.md)
 - [Widget incorporabile](features/shareable-widget.md)
 
+### Prodotto e strategia
+
+- [Analisi competitiva MoveVE](competitive-analysis-moveve.md) — confronto
+  funzionalità, gap e kill feature "Delay Intelligence" con piano.
+- [Ispirazioni grafiche](ui-inspiration.md) — migliorie UI da MoveVE e altre
+  app di trasporto.
+- [Pubblicazione Play Store](play-store/README.md) — checklist completa,
+  requisito dei 12 tester per 14 giorni, [testi scheda](play-store/listing.md).
+
 ### Amministrazione e diagnosi
 
 - [Strumenti admin e logging](admin-tools.md)
