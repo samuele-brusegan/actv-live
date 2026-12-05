@@ -53,6 +53,7 @@ let tripMapGeometryPromise = null;
 let tripMapNearbyMarkers = new Map();
 let tripMapAllVehicles = [];
 const NEARBY_BUS_RADIUS_M = 500;
+const TRIP_TRACK_RADIUS_M = 200;
 
 document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -1153,6 +1154,18 @@ function projectMapPointToSegment(point, start, end) {
     };
 }
 
+/** Distanza in metri tra un punto e la tratta della corsa (min su tutti i
+ *  segmenti della shape). Infinity se la geometria non e' caricata. */
+function distanceToTripTrackMeters(point) {
+    if (tripMapGeometry.length < 2) return Infinity;
+    let best = Infinity;
+    for (let index = 0; index < tripMapGeometry.length - 1; index++) {
+        const candidate = projectMapPointToSegment(point, tripMapGeometry[index], tripMapGeometry[index + 1]);
+        if (candidate.distanceSquared < best) best = candidate.distanceSquared;
+    }
+    return Math.sqrt(best);
+}
+
 function findMapProgress(position, minimum = 0, maximum = Infinity) {
     if (!tripMapGeometry.length || !position) return null;
     const point = [Number(position.lat), Number(position.lng)];
@@ -1257,13 +1270,16 @@ function updateNearbyVehicleMarkers(nearby, showAll = false) {
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
         const key = String(vehicle.vehicle_id || vehicle.entity_id || vehicle.trip_id || `${lat},${lng}`);
         seen.add(key);
-        const lineName = String(vehicle.route_short_name || '').trim();
+        const lineName = String(vehicle.route_short_name || '').replace(/_(?:UN|EN|US|UM|UL|ES)$/i, '').trim();
         const headsign = String(vehicle.trip_headsign || vehicle.route_long_name || '').replace(/\\/g, '').trim();
         const distanceLabel = vehicle.nearby_distance_m != null ? formatDistanceMeters(Number(vehicle.nearby_distance_m)) : '';
         const color = normalizeMapColor(vehicle.route_color) || '#5f6b7a';
+        const badgeContent = showAll && lineName
+            ? `<span class="trip-map-nearby-line">${escapeMapHtml(lineName)}</span>`
+            : busMarkerSvg();
         const icon = L.divIcon({
             className: 'trip-map-nearby-icon',
-            html: `<span class="trip-map-nearby-badge" style="--nearby-color:${color}">${busMarkerSvg()}</span>`,
+            html: `<span class="trip-map-nearby-badge" style="--nearby-color:${color};color:${getContrastTextColor(color)}">${badgeContent}</span>`,
             iconSize: [30, 30],
             iconAnchor: [15, 15]
         });
@@ -1318,12 +1334,19 @@ async function refreshTripVehicle() {
         const lat = Number(vehicle?.vehicle_position?.lat), lng = Number(vehicle?.vehicle_position?.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
             clearTripVehicle();
-            // Il mezzo della corsa non e' tracciato: mostra comunque tutti i
-            // mezzi attivi del servizio invece di lasciare la mappa vuota.
-            tripMapAllVehicles = (await fetchAllServiceVehicles()).filter(item => vehicleHasLivePosition(item));
+            // Il mezzo della corsa non e' tracciato: mostra i mezzi attivi
+            // entro TRIP_TRACK_RADIUS_M dalla tratta (tutti se la geometria
+            // non e' disponibile) invece di lasciare la mappa vuota.
+            if (tripMapGeometry.length < 2) await ensureTripGeometry().catch(() => null);
+            const active = (await fetchAllServiceVehicles()).filter(item => vehicleHasLivePosition(item));
+            tripMapAllVehicles = tripMapGeometry.length >= 2
+                ? active.filter(item => distanceToTripTrackMeters([
+                    Number(item.vehicle_position.lat), Number(item.vehicle_position.lon)
+                ]) <= TRIP_TRACK_RADIUS_M)
+                : active;
             updateNearbyVehicleMarkers(tripMapAllVehicles, true);
             if (status) status.innerHTML = `<span class="trip-map-live-dot offline"></span>${tripMapAllVehicles.length
-                ? actvT('js.td.noVehicleAll', 'Mezzo non rilevato — {count} mezzi attivi in servizio', { count: tripMapAllVehicles.length })
+                ? actvT('js.td.noVehicleAll', 'Mezzo non rilevato — {count} mezzi attivi vicino alla tratta', { count: tripMapAllVehicles.length })
                 : actvT('js.td.noVehicle', 'Nessun mezzo attivo rilevato su questa corsa')}`;
             return;
         }

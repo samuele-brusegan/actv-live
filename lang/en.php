@@ -586,7 +586,7 @@ return [
     'js.td.noTrack' => 'Track unavailable',
     'js.td.noUserPos' => 'User position unavailable on the map',
     'js.td.noVehicle' => 'No active vehicle detected on this trip',
-    'js.td.noVehicleAll' => 'Vehicle not detected — {count} vehicles in service',
+    'js.td.noVehicleAll' => 'Vehicle not detected — {count} vehicles in service near the route',
     'js.td.onTime' => 'on time',
     'js.td.passedGps' => 'Stop passed according to GPS position',
     'js.td.posRt' => 'Position detected in real time',
