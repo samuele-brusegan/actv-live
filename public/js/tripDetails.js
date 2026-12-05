@@ -51,6 +51,7 @@ let tripMapVehicleObservedAt = null;
 let tripDetailsRefreshing = false;
 let tripMapGeometryPromise = null;
 let tripMapNearbyMarkers = new Map();
+let tripMapAllVehicles = [];
 const NEARBY_BUS_RADIUS_M = 500;
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -899,6 +900,7 @@ async function loadTripMap() {
         });
         renderMapStops(stops || []);
         if (tripMapVehiclePosition) updateTripMapProgress(tripMapVehiclePosition);
+        else if (tripMapAllVehicles.length) updateNearbyVehicleMarkers(tripMapAllVehicles, true);
         if (status && !tripMapVehiclePosition) status.textContent = actvT('js.td.searchVeh','Ricerca posizione del mezzo...');
     } catch (error) {
         if (status) status.textContent = error.message;
@@ -1068,13 +1070,17 @@ function selectMatchingTripTimingPoints(results, requestedTripId, context = null
     return [];
 }
 
-function selectTripVehicle(vehicles, tripId, now = Date.now() / 1000) {
-    const matches = vehicles.filter(vehicle => String(vehicle.trip_id || '') === String(tripId)
-        && vehicle.vehicle_position?.lat != null && vehicle.vehicle_position?.lon != null
+function vehicleHasLivePosition(vehicle, now = Date.now() / 1000) {
+    return vehicle.vehicle_position?.lat != null && vehicle.vehicle_position?.lon != null
         && Number.isFinite(Number(vehicle.vehicle_position.lat)) && Number.isFinite(Number(vehicle.vehicle_position.lon))
         && Math.abs(Number(vehicle.vehicle_position.lat)) <= 90 && Math.abs(Number(vehicle.vehicle_position.lon)) <= 180
-        && !vehicle.route_guess && (vehicle.position_timestamp == null
-            || (now - vehicle.position_timestamp <= 120 && vehicle.position_timestamp <= now + 60)));
+        && (vehicle.position_timestamp == null
+            || (now - vehicle.position_timestamp <= 120 && vehicle.position_timestamp <= now + 60));
+}
+
+function selectTripVehicle(vehicles, tripId, now = Date.now() / 1000) {
+    const matches = vehicles.filter(vehicle => String(vehicle.trip_id || '') === String(tripId)
+        && vehicleHasLivePosition(vehicle, now) && !vehicle.route_guess);
     return matches.length === 1 ? matches[0] : null;
 }
 
@@ -1086,6 +1092,7 @@ function clearTripVehicle() {
     tripMapVehiclePosition = null;
     tripMapVehicleSequence = null;
     tripMapVehicleObservedAt = null;
+    tripMapAllVehicles = [];
     tripMapProgress = null;
     if (tripMapCompletedRoute) tripMap?.removeLayer(tripMapCompletedRoute);
     tripMapCompletedRoute = null;
@@ -1239,8 +1246,10 @@ function startTripMapUserLocation() {
 }
 
 /** Disegna/aggiorna i marker dei mezzi vicini al bus seguito (flag nearby
- *  impostato dall'API entro NEARBY_BUS_RADIUS_M metri). */
-function updateNearbyVehicleMarkers(nearby) {
+ *  impostato dall'API entro NEARBY_BUS_RADIUS_M metri). Con showAll=true la
+ *  stessa funzione disegna tutti i mezzi attivi, usata come fallback quando
+ *  il mezzo della corsa non viene trovato. */
+function updateNearbyVehicleMarkers(nearby, showAll = false) {
     if (!tripMap) return;
     const seen = new Set();
     (nearby || []).forEach(vehicle => {
@@ -1258,9 +1267,10 @@ function updateNearbyVehicleMarkers(nearby) {
             iconSize: [30, 30],
             iconAnchor: [15, 15]
         });
+        const relation = distanceLabel ? 'a ' + distanceLabel + ' dal bus' : (showAll ? '' : 'nelle vicinanze');
         const popup = `<strong>${lineName ? actvT('linesMap.byLine','Linea') + ' ' + escapeMapHtml(lineName) : actvT('js.td.vehicle','Mezzo ACTV')}</strong>`
             + (headsign ? `<br>${escapeMapHtml(headsign)}` : '')
-            + `<br>${distanceLabel ? 'a ' + distanceLabel + ' dal bus' : 'nelle vicinanze'}`;
+            + (relation ? `<br>${relation}` : '');
         const existing = tripMapNearbyMarkers.get(key);
         if (existing) {
             existing.setLatLng([lat, lng]);
@@ -1276,6 +1286,19 @@ function updateNearbyVehicleMarkers(nearby) {
             tripMapNearbyMarkers.delete(key);
         }
     });
+}
+
+/** Tutti i mezzi del servizio automobilistico: usata quando il mezzo della
+ *  corsa non viene trovato, per popolare comunque la mappa. */
+async function fetchAllServiceVehicles() {
+    try {
+        const response = await fetch('/api/realtime/vehicles?service=automobilistico', { cache: 'no-store' });
+        if (!response.ok) return [];
+        const payload = await response.json();
+        return Array.isArray(payload) ? payload : payload.vehicles || [];
+    } catch (e) {
+        return [];
+    }
 }
 
 /** Anche senza mappa aperta aggiorna posizione e progresso del mezzo: la
@@ -1295,9 +1318,16 @@ async function refreshTripVehicle() {
         const lat = Number(vehicle?.vehicle_position?.lat), lng = Number(vehicle?.vehicle_position?.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
             clearTripVehicle();
-            if (status) status.innerHTML = `<span class="trip-map-live-dot offline"></span>${actvT('js.td.noVehicle','Nessun mezzo attivo rilevato su questa corsa')}`;
+            // Il mezzo della corsa non e' tracciato: mostra comunque tutti i
+            // mezzi attivi del servizio invece di lasciare la mappa vuota.
+            tripMapAllVehicles = (await fetchAllServiceVehicles()).filter(item => vehicleHasLivePosition(item));
+            updateNearbyVehicleMarkers(tripMapAllVehicles, true);
+            if (status) status.innerHTML = `<span class="trip-map-live-dot offline"></span>${tripMapAllVehicles.length
+                ? actvT('js.td.noVehicleAll', 'Mezzo non rilevato — {count} mezzi attivi in servizio', { count: tripMapAllVehicles.length })
+                : actvT('js.td.noVehicle', 'Nessun mezzo attivo rilevato su questa corsa')}`;
             return;
         }
+        tripMapAllVehicles = [];
         updateNearbyVehicleMarkers(vehicles.filter(item => item.nearby === true));
         tripMapVehicleObservedAt = vehicle.position_timestamp ?? Date.now() / 1000;
         tripMapVehicleSequence = vehicle.current_stop_sequence;

@@ -575,6 +575,7 @@ return [
     'js.td.noTrack' => 'Traccia non disponibile',
     'js.td.noUserPos' => 'Posizione utente non disponibile sulla mappa',
     'js.td.noVehicle' => 'Nessun mezzo attivo rilevato su questa corsa',
+    'js.td.noVehicleAll' => 'Mezzo non rilevato — {count} mezzi attivi in servizio',
     'js.td.onTime' => 'in orario',
     'js.td.passedGps' => 'Fermata superata secondo la posizione GPS',
     'js.td.routeErr' => 'Errore caricamento percorso',
