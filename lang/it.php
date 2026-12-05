@@ -578,6 +578,8 @@ return [
     'js.td.noVehicleAll' => 'Mezzo non rilevato — {count} mezzi attivi vicino alla tratta',
     'js.td.onTime' => 'in orario',
     'js.td.passedGps' => 'Fermata superata secondo la posizione GPS',
+    'js.td.probablePos' => 'Posizione stimata',
+    'js.td.probableVehicle' => 'Posizione probabile del mezzo',
     'js.td.routeErr' => 'Errore caricamento percorso',
     'js.td.rtEst' => 'Stima realtime',
     'js.td.searchVeh' => 'Ricerca posizione del mezzo...',

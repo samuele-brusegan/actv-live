@@ -590,6 +590,8 @@ return [
     'js.td.onTime' => 'on time',
     'js.td.passedGps' => 'Stop passed according to GPS position',
     'js.td.posRt' => 'Position detected in real time',
+    'js.td.probablePos' => 'Estimated position',
+    'js.td.probableVehicle' => 'Likely vehicle position',
     'js.td.routeErr' => 'Error loading route',
     'js.td.rtEst' => 'Realtime estimate',
     'js.td.searchVeh' => 'Searching for the vehicle position...',
