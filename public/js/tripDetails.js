@@ -133,7 +133,7 @@ async function init() {
         // cosi' il realtime e lo stato passato/attuale funzionano comunque.
         if (!state.currentStopId) state.currentStopId = pickDefaultStopId(state.stopsGTFS);
         if (!state.currentStopId) return [];
-        state.stopsJSON = await fetchRealTimeInfo(state.currentStopId, state.line, state.today, state.tripContext);
+        state.stopsJSON = await fetchTripStopsTimeline();
         firstIteration.refresh = false;
         await refreshData(false);
         return state.stopsJSON;
@@ -286,12 +286,7 @@ async function refreshData(fetchRealtime = true) {
     tripDetailsRefreshing = true;
     try {
         if (fetchRealtime && state.currentStopId && state.line) {
-            state.stopsJSON = await fetchRealTimeInfo(
-                state.currentStopId,
-                state.line,
-                state.today,
-                state.tripContext
-            );
+            state.stopsJSON = await fetchTripStopsTimeline();
             firstIteration.refresh = false;
         }
 
@@ -438,6 +433,34 @@ async function fetchGTFSStops(tripId) {
         if (container) container.innerHTML = `<div class="text-center text-danger">${actvT('js.td.routeErr','Errore caricamento percorso')}</div>`;
         return null;
     }
+}
+
+/** Timeline realtime della corsa. Quando il bus ha gia' superato la fermata
+ *  interrogata il suo feed non la elenca piu' (la corsa sparisce e la pagina
+ *  resta senza stime): si ripiega sulla prima fermata GTFS ancora da servire,
+ *  dove la corsa e' di nuovo rintracciabile per trip_id. */
+async function fetchTripStopsTimeline() {
+    const timeline = await fetchRealTimeInfo(state.currentStopId, state.line, state.today, state.tripContext);
+    if (timeline.length || !Array.isArray(state.stopsGTFS)) return timeline;
+    const nextId = pickNextRealtimeStopId();
+    if (!nextId) return timeline;
+    return fetchRealTimeInfo(nextId, state.line, state.today, state.tripContext);
+}
+
+/** Prima fermata GTFS successiva a quella interrogata con orario ancora da
+ *  servire: il suo feed rielenca la corsa anche dopo il passaggio all'origine.
+ *  Id formato "123-456" (suffisso di data_url) come atteso da passages. */
+function pickNextRealtimeStopId() {
+    const stops = state.stopsGTFS;
+    if (!Array.isArray(stops) || !stops.length) return null;
+    const currentIds = String(state.currentStopId || '').split('-').filter(Boolean);
+    const from = stops.findIndex(stop => currentIds.includes(String(stop.stop_id)));
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const upcoming = stops.slice(from + 1).find(stop => {
+        const t = toAbsMinutes(stop.arrival_time || stop.departure_time);
+        return t != null && ((t - nowMin + 1440) % 1440) <= 720;
+    }) || stops[stops.length - 1];
+    return String(upcoming?.data_url || '').replace(/-web-aut$/, '') || null;
 }
 
 /** Recupera informazioni real-time per la fermata selezionata */
@@ -1967,6 +1990,8 @@ if (typeof module !== 'undefined' && module.exports) {
         normalizeStopName,
         selectMatchingTripTimingPoints,
         fetchRealTimeInfo,
+        fetchTripStopsTimeline,
+        pickNextRealtimeStopId,
         updateHeader,
         selectPreviousStopTrip,
         getPreviousStopsRealTime,
