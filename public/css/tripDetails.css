@@ -157,7 +157,13 @@ body.trip-map-open { overflow: hidden; }
 .trip-map-dialog { position: fixed; inset: 0; z-index: 3000; background: var(--color-bg-light); font-family: var(--font-primary); }
 .trip-map-dialog[hidden] { display: none; }
 #trip-map { width: 100%; height: 100%; }
-.trip-map-header { position: absolute; z-index: 1100; inset: 0 0 auto; min-height: 92px; display: grid; grid-template-columns: 44px minmax(0,1fr); grid-template-areas: "back heading" "status status"; align-items: center; gap: 6px 12px; padding: 12px 16px 14px; color: var(--color-white); background: var(--color-primary-green); box-shadow: 0 3px 12px rgba(0,0,0,.2); }
+.trip-map-header { position: absolute; z-index: 1100; inset: 0 0 auto; min-height: 92px; display: grid; grid-template-columns: 44px minmax(0,1fr); grid-template-areas: "back heading" "status status" "alert alert"; align-items: center; gap: 6px 12px; padding: 12px 16px 14px; color: var(--color-white); background: var(--color-primary-green); box-shadow: 0 3px 12px rgba(0,0,0,.2); }
+.trip-map-alert { grid-area: alert; display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 12px; font-weight: 600; }
+.trip-map-alert svg { flex: none; width: 15px; height: 15px; opacity: .9; }
+.trip-map-alert-label { opacity: .95; white-space: nowrap; }
+.trip-map-alert-select { padding: 3px 9px; border: 1px solid rgba(255,255,255,.42); border-radius: 999px; background: rgba(255,255,255,.16); color: var(--color-white); font: inherit; cursor: pointer; }
+.trip-map-alert-select option { color: #111; }
+.trip-map-alert-note { font-weight: 500; opacity: .9; }
 .trip-map-close { grid-area: back; width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: var(--color-white); font-size: 25px; line-height: 1; cursor: pointer; }
 .trip-map-heading { grid-area: heading; display: flex; min-width: 0; align-items: center; gap: 11px; }
 .trip-map-heading > div { min-width: 0; }
@@ -168,7 +174,7 @@ body.trip-map-open { overflow: hidden; }
 .trip-map-status { grid-area: status; display: flex; align-items: center; gap: 7px; min-height: 22px; font-size: 12px; font-weight: 600; opacity: .95; }
 .trip-map-live-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #7dffb2; box-shadow: 0 0 0 3px rgba(125,255,178,.18); }
 .trip-map-live-dot.offline { background: var(--color-gold); box-shadow: none; }
-.trip-map-dialog .leaflet-top { top: 108px; }
+.trip-map-dialog .leaflet-top { top: 140px; }
 .trip-map-stops { position: absolute; z-index: 1000; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-height: min(48vh, 430px); overflow: hidden; border: 1px solid var(--color-border-gray); border-radius: var(--radius-xl, 18px); background: var(--color-white); color: var(--color-text-dark); box-shadow: 0 5px 20px rgba(0,0,0,.24); transition: max-height .2s ease; }
 .trip-map-stops.collapsed { max-height: 50px; }
 .trip-map-stops-header { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 50px; padding: 0 18px; border: 0; border-bottom: 1px solid var(--color-border-gray); background: var(--color-white); color: var(--color-text-dark); font: inherit; font-weight: 750; cursor: pointer; }
@@ -231,7 +237,7 @@ body.trip-map-open { overflow: hidden; }
 .trip-map-bus-svg { width: 29px; height: 29px; fill: #fff; }
 .trip-map-bus-svg .trip-map-bus-window { fill: #087f5b; stroke: #fff; stroke-width: 1.5; }
 .trip-map-bus-svg .trip-map-bus-light { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
-@media (min-width: 720px) { .trip-map-header { grid-template-columns: 44px minmax(0,1fr) auto; grid-template-areas: "back heading status"; min-height: 72px; } .trip-map-dialog .leaflet-top { top: 86px; } .trip-map-stops { left: auto; width: 390px; } }
+@media (min-width: 720px) { .trip-map-header { grid-template-columns: 44px minmax(0,1fr) auto; grid-template-areas: "back heading status" "alert alert alert"; min-height: 72px; } .trip-map-dialog .leaflet-top { top: 118px; } .trip-map-stops { left: auto; width: 390px; } }
 
 /* Orario previsto + scostamento sotto i minuti mancanti */
 .time-remaining { flex-wrap: wrap; }

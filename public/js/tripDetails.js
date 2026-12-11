@@ -52,8 +52,10 @@ let tripDetailsRefreshing = false;
 let tripMapGeometryPromise = null;
 let tripMapNearbyMarkers = new Map();
 let tripMapAllVehicles = [];
+let tripAlertNear = false;
 const NEARBY_BUS_RADIUS_M = 500;
 const TRIP_TRACK_RADIUS_M = 200;
+const TRIP_ALERT_DISTANCE_KEY = 'tripMap_alertDistanceM';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -159,6 +161,8 @@ async function init() {
             });
         }
     });
+
+    initTripAlert();
 }
 
 async function unpackTripId(tripId) {
@@ -574,7 +578,9 @@ function closeMap() {
     document.body.classList.remove('trip-map-open');
     clearInterval(tripMapRefreshTimer);
     tripMapRefreshTimer = null;
-    if (tripMapGeoWatchId !== null && navigator.geolocation?.clearWatch) {
+    // Con l'avviso di prossimita' attivo il watch GPS resta acceso anche a
+    // mappa chiusa: la distanza viene rilevata contro la posizione reale.
+    if (!getTripAlertDistanceM() && tripMapGeoWatchId !== null && navigator.geolocation?.clearWatch) {
         navigator.geolocation.clearWatch(tripMapGeoWatchId);
         tripMapGeoWatchId = null;
     }
@@ -1308,6 +1314,7 @@ function startTripMapUserLocation() {
                 tripMapUserAccuracy.setLatLng([lat, lng]).setRadius(accuracy);
             }
         }
+        checkTripProximityAlert();
     };
     const fail = error => console.info(actvT('js.td.noUserPos','Posizione utente non disponibile sulla mappa'), error?.message || error);
     if (typeof navigator.geolocation.watchPosition === 'function') {
@@ -1375,6 +1382,81 @@ async function fetchAllServiceVehicles() {
         return Array.isArray(payload) ? payload : payload.vehicles || [];
     } catch (e) {
         return [];
+    }
+}
+
+/** Avviso di prossimita': raggio in metri configurato dall'utente (0 = off). */
+function getTripAlertDistanceM() {
+    const value = parseInt(localStorage.getItem(TRIP_ALERT_DISTANCE_KEY) || '0', 10);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function tripAlertSupported() {
+    return typeof Notification !== 'undefined'
+        && typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+        && typeof sendLocalNotification === 'function'
+        && typeof requestNotificationPermission === 'function';
+}
+
+function setTripAlertNote(text) {
+    const note = document.getElementById('trip-map-alert-note');
+    if (!note) return;
+    note.hidden = !text;
+    note.textContent = text || '';
+}
+
+function initTripAlert() {
+    const select = document.getElementById('trip-map-alert-distance');
+    if (!select) return;
+    select.value = String(getTripAlertDistanceM());
+    if (!tripAlertSupported()) {
+        select.disabled = true;
+        setTripAlertNote(actvT('js.td.alertUnsupported', 'Notifiche non supportate dal browser'));
+        return;
+    }
+    select.addEventListener('change', onTripAlertDistanceChange);
+}
+
+async function onTripAlertDistanceChange() {
+    const select = document.getElementById('trip-map-alert-distance');
+    const value = parseInt(select?.value, 10) || 0;
+    localStorage.setItem(TRIP_ALERT_DISTANCE_KEY, String(value));
+    tripAlertNear = false;
+    setTripAlertNote('');
+    if (!value) return;
+    const permission = await requestNotificationPermission();
+    if (permission !== 'granted') {
+        select.value = '0';
+        localStorage.setItem(TRIP_ALERT_DISTANCE_KEY, '0');
+        setTripAlertNote(actvT('js.td.alertDenied', 'Notifiche bloccate dal browser'));
+        return;
+    }
+    if (!tripMapUserMarker) setTripAlertNote(actvT('js.td.alertNoPos', 'Attiva la geolocalizzazione per ricevere l\'avviso'));
+    checkTripProximityAlert();
+}
+
+/** Notifica una sola volta all'ingresso nel raggio; si riarma quando il
+ *  mezzo esce di oltre 50 m oltre la soglia (isteresi anti-flapping). */
+function checkTripProximityAlert() {
+    const radius = getTripAlertDistanceM();
+    if (!radius || typeof sendLocalNotification !== 'function') { tripAlertNear = false; return; }
+    if (!tripMapVehiclePosition || !tripMapUserMarker) { tripAlertNear = false; return; }
+    const user = tripMapUserMarker.getLatLng();
+    const dLat = (tripMapVehiclePosition.lat - user.lat) * 111320;
+    const dLon = (tripMapVehiclePosition.lng - user.lng) * 111320 * Math.cos(tripMapVehiclePosition.lat * Math.PI / 180);
+    const dist = Math.hypot(dLat, dLon);
+    if (dist <= radius) {
+        if (!tripAlertNear) {
+            tripAlertNear = true;
+            const lineName = stripLineVariantSuffix(state.line) || state.line || actvT('js.td.trip', 'Corsa ACTV');
+            sendLocalNotification(
+                actvT('js.td.alertTitle', 'Il mezzo è vicino'),
+                actvT('js.td.alertBody', 'Linea {line} a {dist} da te', { line: lineName, dist: formatDistanceMeters(dist) }),
+                'trip-proximity'
+            ).catch(() => null);
+        }
+    } else if (dist > radius + 50) {
+        tripAlertNear = false;
     }
 }
 
@@ -1451,6 +1533,7 @@ async function refreshTripVehicle() {
         if (status) status.innerHTML = guessed
             ? `<span class="trip-map-live-dot"></span>${actvT('js.td.probableVehicle', 'Posizione probabile del mezzo')}`
             : `<span class="trip-map-live-dot"></span>Posizione GPS · ${vehicle.position_timestamp ? 'rilevata ' + new Date(vehicle.position_timestamp * 1000).toLocaleTimeString('it-IT') : 'ora rilevamento non disponibile'}`;
+        checkTripProximityAlert();
     } catch (error) {
         clearTripVehicle();
         if (status) status.textContent = error.message;

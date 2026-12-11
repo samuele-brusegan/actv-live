@@ -240,6 +240,8 @@ return [
     'tripDetails.tripStops' => 'Fermate della corsa',
     'tripDetails.passed' => 'Già passata',
     'tripDetails.upcoming' => 'Da raggiungere',
+    'tripDetails.alertNearMe' => 'Avvisami se il mezzo è entro',
+    'tripDetails.alertOff' => 'Disattivato',
 
     // === Storico ritardi ===
     'delay.title' => 'Storico Ritardi',
@@ -580,6 +582,11 @@ return [
     'js.td.passedGps' => 'Fermata superata secondo la posizione GPS',
     'js.td.probablePos' => 'Posizione stimata',
     'js.td.probableVehicle' => 'Posizione probabile del mezzo',
+    'js.td.alertTitle' => 'Il mezzo è vicino',
+    'js.td.alertBody' => 'Linea {line} a {dist} da te',
+    'js.td.alertDenied' => 'Notifiche bloccate dal browser',
+    'js.td.alertNoPos' => 'Attiva la geolocalizzazione per ricevere l\'avviso',
+    'js.td.alertUnsupported' => 'Notifiche non supportate dal browser',
     'js.td.routeErr' => 'Errore caricamento percorso',
     'js.td.rtEst' => 'Stima realtime',
     'js.td.searchVeh' => 'Ricerca posizione del mezzo...',

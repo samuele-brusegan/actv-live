@@ -239,6 +239,8 @@ return [
     'tripDetails.tripStops' => 'Trip stops',
     'tripDetails.passed' => 'Already passed',
     'tripDetails.upcoming' => 'Upcoming',
+    'tripDetails.alertNearMe' => 'Notify me when the vehicle is within',
+    'tripDetails.alertOff' => 'Off',
 
     // === Delay history ===
     'delay.title' => 'Delay History',
@@ -592,6 +594,11 @@ return [
     'js.td.posRt' => 'Position detected in real time',
     'js.td.probablePos' => 'Estimated position',
     'js.td.probableVehicle' => 'Likely vehicle position',
+    'js.td.alertTitle' => 'Vehicle nearby',
+    'js.td.alertBody' => 'Line {line} is {dist} from you',
+    'js.td.alertDenied' => 'Notifications blocked by the browser',
+    'js.td.alertNoPos' => 'Enable geolocation to receive the alert',
+    'js.td.alertUnsupported' => 'Notifications not supported by the browser',
     'js.td.routeErr' => 'Error loading route',
     'js.td.rtEst' => 'Realtime estimate',
     'js.td.searchVeh' => 'Searching for the vehicle position...',

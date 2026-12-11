@@ -13,6 +13,7 @@
         <link rel="stylesheet" href="/css/tripDetails.css?v=<?php echo filemtime(BASE_PATH . '/public/css/tripDetails.css'); ?>">
         <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
         <script src="/js/tour.js"></script>
+        <script src="/js/notifications.js"></script>
         <script type="text/javascript" src="/js/tripDetails.js?v=<?php echo filemtime(BASE_PATH . '/public/js/tripDetails.js'); ?>"></script>
         <script type="module" src="https://cdn.jsdelivr.net/npm/ldrs/dist/auto/hatch.js"></script>
     </head>
@@ -80,6 +81,19 @@
                     <div><strong id="trip-map-title"><?= te('tripDetails.mapTitle') ?></strong><small id="trip-map-direction"><?= te('ui.loading') ?></small></div>
                 </div>
                 <div id="trip-map-status" class="trip-map-status"><span class="trip-map-live-dot"></span><?= te('tripDetails.loadingRoute') ?></div>
+                <div id="trip-map-alert" class="trip-map-alert">
+                    <?= getIcon('notifications', 15) ?>
+                    <label for="trip-map-alert-distance" class="trip-map-alert-label"><?= te('tripDetails.alertNearMe') ?></label>
+                    <select id="trip-map-alert-distance" class="trip-map-alert-select">
+                        <option value="0"><?= te('tripDetails.alertOff') ?></option>
+                        <option value="100">100 m</option>
+                        <option value="200">200 m</option>
+                        <option value="300">300 m</option>
+                        <option value="500">500 m</option>
+                        <option value="1000">1 km</option>
+                    </select>
+                    <small id="trip-map-alert-note" class="trip-map-alert-note" hidden></small>
+                </div>
             </header>
             <section id="trip-map-stops" class="trip-map-stops">
                 <button class="trip-map-stops-header" type="button" onclick="toggleMapStops()" aria-expanded="true">
