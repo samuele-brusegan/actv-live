@@ -1166,6 +1166,10 @@ function distanceToTripTrackMeters(point) {
     return Math.sqrt(best);
 }
 
+function stripLineVariantSuffix(name) {
+    return String(name ?? '').replace(/_(?:UN|EN|US|UM|UL|ES)$/i, '').trim();
+}
+
 function findMapProgress(position, minimum = 0, maximum = Infinity) {
     if (!tripMapGeometry.length || !position) return null;
     const point = [Number(position.lat), Number(position.lng)];
@@ -1270,7 +1274,7 @@ function updateNearbyVehicleMarkers(nearby, showAll = false) {
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
         const key = String(vehicle.vehicle_id || vehicle.entity_id || vehicle.trip_id || `${lat},${lng}`);
         seen.add(key);
-        const lineName = String(vehicle.route_short_name || '').replace(/_(?:UN|EN|US|UM|UL|ES)$/i, '').trim();
+        const lineName = stripLineVariantSuffix(vehicle.route_short_name);
         const headsign = String(vehicle.trip_headsign || vehicle.route_long_name || '').replace(/\\/g, '').trim();
         const distanceLabel = vehicle.nearby_distance_m != null ? formatDistanceMeters(Number(vehicle.nearby_distance_m)) : '';
         const color = normalizeMapColor(vehicle.route_color) || '#5f6b7a';
@@ -1339,14 +1343,21 @@ async function refreshTripVehicle() {
             // non e' disponibile) invece di lasciare la mappa vuota.
             if (tripMapGeometry.length < 2) await ensureTripGeometry().catch(() => null);
             const active = (await fetchAllServiceVehicles()).filter(item => vehicleHasLivePosition(item));
-            tripMapAllVehicles = tripMapGeometry.length >= 2
+            const trackVehicles = tripMapGeometry.length >= 2
                 ? active.filter(item => distanceToTripTrackMeters([
                     Number(item.vehicle_position.lat), Number(item.vehicle_position.lon)
                 ]) <= TRIP_TRACK_RADIUS_M)
                 : active;
+            // Se ci sono mezzi della stessa linea della corsa (es. 5E)
+            // mostra solo quelli; altrimenti tutti i mezzi vicino alla tratta.
+            const tripLine = stripLineVariantSuffix(state.line);
+            const sameLine = tripLine ? trackVehicles.filter(item => stripLineVariantSuffix(item.route_short_name) === tripLine) : [];
+            tripMapAllVehicles = sameLine.length ? sameLine : trackVehicles;
             updateNearbyVehicleMarkers(tripMapAllVehicles, true);
             if (status) status.innerHTML = `<span class="trip-map-live-dot offline"></span>${tripMapAllVehicles.length
-                ? actvT('js.td.noVehicleAll', 'Mezzo non rilevato — {count} mezzi attivi vicino alla tratta', { count: tripMapAllVehicles.length })
+                ? (sameLine.length
+                    ? actvT('js.td.noVehicleLine', 'Mezzo non rilevato — {count} mezzi linea {line} vicino alla tratta', { count: tripMapAllVehicles.length, line: tripLine })
+                    : actvT('js.td.noVehicleAll', 'Mezzo non rilevato — {count} mezzi attivi vicino alla tratta', { count: tripMapAllVehicles.length }))
                 : actvT('js.td.noVehicle', 'Nessun mezzo attivo rilevato su questa corsa')}`;
             return;
         }
