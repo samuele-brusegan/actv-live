@@ -1154,20 +1154,74 @@ function projectMapPointToSegment(point, start, end) {
     };
 }
 
-/** Distanza in metri tra un punto e la tratta della corsa (min su tutti i
- *  segmenti della shape). Infinity se la geometria non e' caricata. */
-function distanceToTripTrackMeters(point) {
-    if (tripMapGeometry.length < 2) return Infinity;
-    let best = Infinity;
+/** Proiezione del punto sul segmento di tratta piu' vicino: indice, ratio e
+ *  distanza^2. Null se la geometria non e' caricata. */
+function progressOnTripTrack(point) {
+    if (tripMapGeometry.length < 2) return null;
+    let best = null;
     for (let index = 0; index < tripMapGeometry.length - 1; index++) {
         const candidate = projectMapPointToSegment(point, tripMapGeometry[index], tripMapGeometry[index + 1]);
-        if (candidate.distanceSquared < best) best = candidate.distanceSquared;
+        if (!best || candidate.distanceSquared < best.distanceSquared) best = { ...candidate, index };
     }
-    return Math.sqrt(best);
+    return best;
+}
+
+/** Distanza in metri tra un punto e la tratta della corsa. Infinity se la
+ *  geometria non e' caricata. */
+function distanceToTripTrackMeters(point) {
+    const progress = progressOnTripTrack(point);
+    return progress ? Math.sqrt(progress.distanceSquared) : Infinity;
 }
 
 function stripLineVariantSuffix(name) {
     return String(name ?? '').replace(/_(?:UN|EN|US|UM|UL|ES)$/i, '').trim();
+}
+
+/** Orario previsto nel punto di avanzamento sulla tratta: interpola i tempi
+ *  delle due fermate che racchiudono la posizione (minuti del giorno). */
+function scheduledTimeAtTrackProgress(progress) {
+    if (!progress) return null;
+    const along = progress.index + progress.ratio;
+    const gtfsTimeById = new Map();
+    (state.stopsGTFS || []).forEach(stop => {
+        const t = toAbsMinutes(stop.arrival_time || stop.departure_time);
+        if (t != null) gtfsTimeById.set(mapStopId(stop), t);
+    });
+    let prev = null, next = null;
+    tripMapStops.forEach((stop, index) => {
+        const p = tripMapStopProgress[index];
+        if (!p) return;
+        const t = toAbsMinutes(stop.arrival_time || stop.departure_time) ?? gtfsTimeById.get(mapStopId(stop));
+        if (t == null) return;
+        const s = p.index + p.ratio;
+        if (s <= along && (!prev || s > prev.s)) prev = { s, t };
+        if (s >= along && (!next || s < next.s)) next = { s, t };
+    });
+    if (prev && next) {
+        let span = next.t - prev.t;
+        if (span < 0) span += 1440;
+        const ratio = (along - prev.s) / (next.s - prev.s || 1e-9);
+        return (prev.t + span * Math.min(1, Math.max(0, ratio))) % 1440;
+    }
+    return prev?.t ?? next?.t ?? null;
+}
+
+/** Tra i candidati della stessa linea sceglie il piu' probabile: con piu' di
+ *  un mezzo vince chi occupa la posizione che meglio corrisponde all'orario
+ *  previsto in quel punto della tratta. */
+function pickLikelyTripVehicle(sameLine) {
+    if (!sameLine?.length) return null;
+    if (sameLine.length === 1) return sameLine[0];
+    const now = new Date();
+    const nowMin = (now.getHours() * 60 + now.getMinutes()) % 1440;
+    const scored = sameLine.map(vehicle => {
+        const progress = progressOnTripTrack([Number(vehicle.vehicle_position.lat), Number(vehicle.vehicle_position.lon)]);
+        const scheduled = scheduledTimeAtTrackProgress(progress);
+        let diff = scheduled == null ? null : Math.abs(scheduled - nowMin);
+        if (diff != null && diff > 720) diff = 1440 - diff;
+        return { vehicle, diff };
+    }).filter(entry => entry.diff != null).sort((a, b) => a.diff - b.diff);
+    return scored[0]?.vehicle ?? sameLine[0];
 }
 
 function findMapProgress(position, minimum = 0, maximum = Infinity) {
@@ -1334,13 +1388,13 @@ async function refreshTripVehicle() {
         if (!response.ok) throw new Error(actvT('js.live.noPos','Posizione non disponibile'));
         const payload = await response.json();
         const vehicles = Array.isArray(payload) ? payload : payload.vehicles || [];
-        const vehicle = selectTripVehicle(vehicles, state.tripId);
-        const lat = Number(vehicle?.vehicle_position?.lat), lng = Number(vehicle?.vehicle_position?.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-            clearTripVehicle();
-            // Il mezzo della corsa non e' tracciato: mostra i mezzi attivi
+        let vehicle = selectTripVehicle(vehicles, state.tripId);
+        let guessed = false;
+        let shownVehicles = null;
+        if (!vehicle) {
+            // Il mezzo della corsa non e' tracciato: raccogli i mezzi attivi
             // entro TRIP_TRACK_RADIUS_M dalla tratta (tutti se la geometria
-            // non e' disponibile) invece di lasciare la mappa vuota.
+            // non e' disponibile) e cerca un candidato plausibile.
             if (tripMapGeometry.length < 2) await ensureTripGeometry().catch(() => null);
             const active = (await fetchAllServiceVehicles()).filter(item => vehicleHasLivePosition(item));
             const trackVehicles = tripMapGeometry.length >= 2
@@ -1348,21 +1402,26 @@ async function refreshTripVehicle() {
                     Number(item.vehicle_position.lat), Number(item.vehicle_position.lon)
                 ]) <= TRIP_TRACK_RADIUS_M)
                 : active;
-            // Se ci sono mezzi della stessa linea della corsa (es. 5E)
-            // mostra solo quelli; altrimenti tutti i mezzi vicino alla tratta.
             const tripLine = stripLineVariantSuffix(state.line);
             const sameLine = tripLine ? trackVehicles.filter(item => stripLineVariantSuffix(item.route_short_name) === tripLine) : [];
-            tripMapAllVehicles = sameLine.length ? sameLine : trackVehicles;
+            vehicle = pickLikelyTripVehicle(sameLine);
+            guessed = vehicle != null;
+            // Gli altri mezzi della stessa linea restano visibili accanto al
+            // candidato scelto; senza candidato si vedono tutti i mezzi.
+            shownVehicles = guessed ? sameLine.filter(item => item !== vehicle) : trackVehicles;
+        }
+        const lat = Number(vehicle?.vehicle_position?.lat), lng = Number(vehicle?.vehicle_position?.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+            clearTripVehicle();
+            tripMapAllVehicles = shownVehicles || [];
             updateNearbyVehicleMarkers(tripMapAllVehicles, true);
             if (status) status.innerHTML = `<span class="trip-map-live-dot offline"></span>${tripMapAllVehicles.length
-                ? (sameLine.length
-                    ? actvT('js.td.noVehicleLine', 'Mezzo non rilevato — {count} mezzi linea {line} vicino alla tratta', { count: tripMapAllVehicles.length, line: tripLine })
-                    : actvT('js.td.noVehicleAll', 'Mezzo non rilevato — {count} mezzi attivi vicino alla tratta', { count: tripMapAllVehicles.length }))
+                ? actvT('js.td.noVehicleAll', 'Mezzo non rilevato — {count} mezzi attivi vicino alla tratta', { count: tripMapAllVehicles.length })
                 : actvT('js.td.noVehicle', 'Nessun mezzo attivo rilevato su questa corsa')}`;
             return;
         }
-        tripMapAllVehicles = [];
-        updateNearbyVehicleMarkers(vehicles.filter(item => item.nearby === true));
+        tripMapAllVehicles = guessed ? shownVehicles : [];
+        updateNearbyVehicleMarkers(guessed ? shownVehicles : vehicles.filter(item => item.nearby === true), guessed);
         tripMapVehicleObservedAt = vehicle.position_timestamp ?? Date.now() / 1000;
         tripMapVehicleSequence = vehicle.current_stop_sequence;
         tripMapVehiclePosition = { lat, lng };
@@ -1371,14 +1430,18 @@ async function refreshTripVehicle() {
         if (!tripMapGeometry.length) await ensureTripGeometry().catch(() => null);
         updateTripMapProgress(tripMapVehiclePosition);
         if (tripMap) {
+            const popup = `<strong>Linea ${state.line || ''}</strong><br>${guessed ? actvT('js.td.probablePos', 'Posizione stimata') : 'Posizione rilevata in tempo reale'}`;
             if (!tripMapVehicleMarker) {
                 const icon = L.divIcon({ className: 'trip-map-bus-icon', html: busMarkerSvg(), iconSize: [42, 42], iconAnchor: [21, 21] });
-                tripMapVehicleMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(tripMap).bindPopup(`<strong>Linea ${state.line || ''}</strong><br>Posizione rilevata in tempo reale`);
+                tripMapVehicleMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(tripMap).bindPopup(popup);
             } else {
                 tripMapVehicleMarker.setLatLng([lat, lng]);
+                tripMapVehicleMarker.setPopupContent(popup);
             }
         }
-        if (status) status.innerHTML = `<span class="trip-map-live-dot"></span>Posizione GPS · ${vehicle.position_timestamp ? 'rilevata ' + new Date(vehicle.position_timestamp * 1000).toLocaleTimeString('it-IT') : 'ora rilevamento non disponibile'}`;
+        if (status) status.innerHTML = guessed
+            ? `<span class="trip-map-live-dot"></span>${actvT('js.td.probableVehicle', 'Posizione probabile del mezzo')}`
+            : `<span class="trip-map-live-dot"></span>Posizione GPS · ${vehicle.position_timestamp ? 'rilevata ' + new Date(vehicle.position_timestamp * 1000).toLocaleTimeString('it-IT') : 'ora rilevamento non disponibile'}`;
     } catch (error) {
         clearTripVehicle();
         if (status) status.textContent = error.message;
