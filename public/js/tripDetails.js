@@ -1130,10 +1130,13 @@ function projectOrderedMapStops(stops, geometry) {
 
 function busMarkerSvg() {
     return `<svg class="trip-map-bus-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-        <path d="M12 7h24c4.4 0 8 3.6 8 8v18a4 4 0 0 1-4 4h-2v4h-5v-4H15v4h-5v-4H8a4 4 0 0 1-4-4V15c0-4.4 3.6-8 8-8Z"/>
-        <path class="trip-map-bus-window" d="M9 14h30v11H9z"/>
-        <circle cx="14" cy="32" r="3"/><circle cx="34" cy="32" r="3"/>
-        <path class="trip-map-bus-light" d="M7 18h3M38 18h3"/>
+        <rect x="7" y="3.5" width="34" height="35" rx="6.5"/>
+        <rect class="trip-map-bus-window" x="11" y="7" width="26" height="5" rx="2"/>
+        <path class="trip-map-bus-window" d="M11 15.5h26v8a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3Z"/>
+        <circle class="trip-map-bus-window" cx="13.5" cy="32.5" r="2.4"/>
+        <circle class="trip-map-bus-window" cx="34.5" cy="32.5" r="2.4"/>
+        <rect x="14" y="38.5" width="6" height="5.5" rx="2"/>
+        <rect x="28" y="38.5" width="6" height="5.5" rx="2"/>
     </svg>`;
 }
 
@@ -1431,11 +1434,17 @@ async function refreshTripVehicle() {
         updateTripMapProgress(tripMapVehiclePosition);
         if (tripMap) {
             const popup = `<strong>Linea ${state.line || ''}</strong><br>${guessed ? actvT('js.td.probablePos', 'Posizione stimata') : 'Posizione rilevata in tempo reale'}`;
+            const icon = L.divIcon({
+                className: `trip-map-bus-icon${guessed ? ' trip-map-bus-guessed' : ''}`,
+                html: busMarkerSvg(),
+                iconSize: [42, 42],
+                iconAnchor: [21, 21]
+            });
             if (!tripMapVehicleMarker) {
-                const icon = L.divIcon({ className: 'trip-map-bus-icon', html: busMarkerSvg(), iconSize: [42, 42], iconAnchor: [21, 21] });
                 tripMapVehicleMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(tripMap).bindPopup(popup);
             } else {
                 tripMapVehicleMarker.setLatLng([lat, lng]);
+                tripMapVehicleMarker.setIcon(icon);
                 tripMapVehicleMarker.setPopupContent(popup);
             }
         }
