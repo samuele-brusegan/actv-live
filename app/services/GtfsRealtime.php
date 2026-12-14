@@ -116,19 +116,54 @@ class GtfsRealtime
             $update = self::fieldMessage($entity, 3);
             if ($update === null) continue;
             $trip = self::fieldMessage($update, 1);
+            $vehicle = self::fieldMessage($update, 3);
             $relationship = self::varintField($trip, 3);
             $delay = 0;
-            foreach (self::fieldMessages($update, 4) as $stopUpdateField) {
+            $delaySet = false;
+            $stopUpdates = [];
+            // TripUpdate.stop_time_update = campo 2 (il campo 4 e' timestamp).
+            foreach (self::fieldMessages($update, 2) as $stopUpdateField) {
                 if (($stopUpdateField['wire'] ?? null) !== 2 || !is_string($stopUpdateField['value'] ?? null)) continue;
                 $stopUpdate = $stopUpdateField['value'];
                 $arrival = self::fieldMessage($stopUpdate, 2);
                 $departure = self::fieldMessage($stopUpdate, 3);
                 $event = $arrival ?: $departure;
-                if ($event !== null && self::varintField($event, 1) !== null) { $delay = self::signedInt32(self::varintField($event, 1)); break; }
+                // Il ritardo della corsa resta quello del primo evento riportato.
+                if (!$delaySet && $event !== null && self::varintField($event, 1) !== null) {
+                    $delay = self::signedInt32(self::varintField($event, 1));
+                    $delaySet = true;
+                }
+                $stopUpdates[] = [
+                    'stop_sequence' => self::varintField($stopUpdate, 1),
+                    'stop_id' => self::stringField($stopUpdate, 4),
+                    'arrival' => self::stopTimeEvent($arrival),
+                    'departure' => self::stopTimeEvent($departure),
+                    'schedule_relationship' => self::varintField($stopUpdate, 5),
+                ];
             }
-            $out[] = ['service' => $service, 'trip_id' => self::stringField($trip, 1), 'route_id' => self::stringField($trip, 5), 'route_short_name' => self::stringField($trip, 5), 'status' => $relationship === 3 ? 'cancelled' : ($delay ? 'delayed' : 'scheduled'), 'delay_seconds' => $delay, 'vehicle_position' => null];
+            $out[] = [
+                'service' => $service,
+                'trip_id' => self::stringField($trip, 1),
+                'route_id' => self::stringField($trip, 5),
+                'route_short_name' => self::stringField($trip, 5),
+                'vehicle_id' => $vehicle !== null ? self::stringField($vehicle, 1) : '',
+                'status' => $relationship === 3 ? 'cancelled' : ($delay ? 'delayed' : 'scheduled'),
+                'delay_seconds' => $delay,
+                'stop_time_updates' => $stopUpdates,
+                'vehicle_position' => null
+            ];
         }
         return $out;
+    }
+
+    private static function stopTimeEvent(?string $event): ?array
+    {
+        if ($event === null) return null;
+        return [
+            'delay' => self::signedInt32(self::varintField($event, 1)),
+            'time' => self::varintField($event, 2),
+            'uncertainty' => self::varintField($event, 3),
+        ];
     }
 
     private static function messages(array $fields): array { return array_values(array_filter(array_map(fn($f) => $f['wire'] === 2 ? $f['value'] : null, $fields), 'is_string')); }

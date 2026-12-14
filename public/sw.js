@@ -4,7 +4,7 @@
  * Strategia: Network-first per pagine e asset, fallback cache quando offline.
  */
 
-const CACHE_VERSION = 'v3.0-bussola';
+const CACHE_VERSION = 'v3.1-bussola';
 const STATIC_CACHE = `bussola-static-${CACHE_VERSION}`;
 const DATA_CACHE = `bussola-data-${CACHE_VERSION}`;
 const API_CACHE = `bussola-api-${CACHE_VERSION}`;
@@ -112,9 +112,25 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // ACTV real-time API: Network-first with short cache
+    // ACTV real-time API: pass-through con cache solo di risposte JSON.
+    // Il WAF davanti al servizio risponde pagine HTML di challenge: non
+    // devono finire in cache ne' essere sostituite dal fallback offline,
+    // che farebbe fallire il JSON.parse delle pagine con dati falsi.
     if (url.hostname.includes('oraritemporeale.actv.it')) {
-        event.respondWith(networkFirstStrategy(event.request, API_CACHE));
+        event.respondWith((async () => {
+            try {
+                const response = await fetch(new Request(event.request, { cache: 'no-store' }));
+                if (response.ok && (response.headers.get('content-type') || '').includes('json')) {
+                    const cache = await caches.open(API_CACHE);
+                    await cache.put(event.request, response.clone());
+                }
+                return response;
+            } catch (error) {
+                const cached = await caches.match(event.request);
+                if (cached) return cached;
+                throw error;
+            }
+        })());
         return;
     }
 

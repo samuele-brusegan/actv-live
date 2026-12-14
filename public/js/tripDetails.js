@@ -21,6 +21,9 @@ let state = {
     stopsGTFS: [],       // Lista fermate da GTFS (statico)
     stopsJSON: [],       // Lista fermate da Real-Time
     mergedStops: [],     // Lista fermate merge
+    rtFeedTripId: null,  // trip_id dell'entita' tripUpdates GTFS-RT associata alla corsa
+    rtVehicleId: null,   // vehicle_id del mezzo della corsa (da tripUpdates)
+    rtTimelineSource: null, // 'gtfs-rt' | 'passages': sorgente della timeline RT
     tripContext: null    // Contesto originale usato per identificare la corsa
 };
 let firstIteration = {
@@ -435,16 +438,50 @@ async function fetchGTFSStops(tripId) {
     }
 }
 
-/** Timeline realtime della corsa. Quando il bus ha gia' superato la fermata
- *  interrogata il suo feed non la elenca piu' (la corsa sparisce e la pagina
- *  resta senza stime): si ripiega sulla prima fermata GTFS ancora da servire,
- *  dove la corsa e' di nuovo rintracciabile per trip_id. */
+/** Timeline realtime della corsa. Sorgente primaria: le stime per fermata
+ *  del feed GTFS-RT tripUpdates via backend (lo scraping di
+ *  oraritemporeale.actv.it e' protetto da WAF e risponde pagine HTML).
+ *  Quando il bus ha gia' superato la fermata interrogata il vecchio feed
+ *  non la elenca piu': si ripiega sulla prima fermata GTFS ancora da
+ *  servire, dove la corsa e' di nuovo rintracciabile per trip_id. */
 async function fetchTripStopsTimeline() {
+    const gtfsRt = await fetchGtfsRtTripStops();
+    if (gtfsRt?.length) {
+        state.rtTimelineSource = 'gtfs-rt';
+        return gtfsRt;
+    }
+    state.rtTimelineSource = 'passages';
     const timeline = await fetchRealTimeInfo(state.currentStopId, state.line, state.today, state.tripContext);
     if (timeline.length || !Array.isArray(state.stopsGTFS)) return timeline;
     const nextId = pickNextRealtimeStopId();
     if (!nextId) return timeline;
     return fetchRealTimeInfo(nextId, state.line, state.today, state.tripContext);
+}
+
+/** Stime per fermata dal feed GTFS-RT ufficiale, associate alla corsa dal
+ *  backend. Ritorna elementi compatibili con stopsJSON (stop_id + orario
+ *  "HH:MM"). Senza entita' corrispondente (corsa terminata o non attiva)
+ *  ritorna null e lascia il campo al feed precedente. */
+async function fetchGtfsRtTripStops() {
+    try {
+        const params = new URLSearchParams({ service: 'automobilistico', tripId: state.tripId });
+        const response = await fetch(`/api/realtime/trip-stops?${params.toString()}`, { cache: 'no-store' });
+        if (!response.ok) return null;
+        const data = await response.json();
+        state.rtFeedTripId = data.feed_trip_id || null;
+        state.rtVehicleId = data.vehicle_id || null;
+        if (!data.matched || !Array.isArray(data.stops) || !data.stops.length) return null;
+        const names = Object.fromEntries((state.stopsGTFS || []).map(s => [String(s.stop_id), s.stop_name]));
+        return data.stops.map(stop => ({
+            stop_id: String(stop.stop_id),
+            stop: stop.stop_name || names[String(stop.stop_id)] || '',
+            time: stop.time ? new Date(stop.time * 1000).toTimeString().slice(0, 5) : null,
+            isRealtime: true
+        }));
+    } catch (e) {
+        console.warn('Trip updates GTFS-RT non disponibili', e);
+        return null;
+    }
 }
 
 /** Prima fermata GTFS successiva a quella interrogata con orario ancora da
@@ -1109,7 +1146,9 @@ function vehicleHasLivePosition(vehicle, now = Date.now() / 1000) {
 }
 
 function selectTripVehicle(vehicles, tripId, now = Date.now() / 1000) {
-    const matches = vehicles.filter(vehicle => String(vehicle.trip_id || '') === String(tripId)
+    const id = String(tripId);
+    const matches = vehicles.filter(vehicle => (String(vehicle.trip_id || '') === id
+        || String(vehicle.trip_id_rt || '') === id)
         && vehicleHasLivePosition(vehicle, now) && !vehicle.route_guess);
     return matches.length === 1 ? matches[0] : null;
 }
@@ -1491,12 +1530,23 @@ async function refreshTripVehicle() {
     const status = document.getElementById('trip-map-status');
     if (status) status.innerHTML = `<span class="trip-map-live-dot"></span>${actvT('js.td.searching','Ricerca del mezzo in corso…')}`;
     try {
-        const params = new URLSearchParams({ service: 'automobilistico', tripId: state.tripId, nearby: NEARBY_BUS_RADIUS_M });
+        // Il veicolo della corsa porta il trip_id del dataset realtime
+        // (800_*), diverso da quello statico: la richiesta include entrambi
+        // e, come rete di sicurezza, tutta la route (il server puo' aver
+        // rimappato il trip_id a un terzo id ancora diverso).
+        const tripIds = [state.tripId, state.rtFeedTripId].filter(Boolean).join(',');
+        const params = new URLSearchParams({ service: 'automobilistico', tripIds, nearby: NEARBY_BUS_RADIUS_M });
+        if (state.lineFull) params.set('routeIds', state.lineFull);
         const response = await fetch(`/api/realtime/vehicles?${params.toString()}`, { cache: 'no-store' });
         if (!response.ok) throw new Error(actvT('js.live.noPos','Posizione non disponibile'));
         const payload = await response.json();
         const vehicles = Array.isArray(payload) ? payload : payload.vehicles || [];
         let vehicle = selectTripVehicle(vehicles, state.tripId);
+        if (!vehicle && state.rtFeedTripId) vehicle = selectTripVehicle(vehicles, state.rtFeedTripId);
+        if (!vehicle && state.rtVehicleId) {
+            vehicle = vehicles.find(item => String(item.vehicle_id || '') === String(state.rtVehicleId)
+                && vehicleHasLivePosition(item) && !item.route_guess) || null;
+        }
         let guessed = false;
         let shownVehicles = null;
         if (!vehicle) {
@@ -1531,7 +1581,13 @@ async function refreshTripVehicle() {
         tripMapAllVehicles = guessed ? shownVehicles : [];
         updateNearbyVehicleMarkers(guessed ? shownVehicles : vehicles.filter(item => item.nearby === true), guessed);
         tripMapVehicleObservedAt = vehicle.position_timestamp ?? Date.now() / 1000;
-        tripMapVehicleSequence = vehicle.current_stop_sequence;
+        // La sequenza del feed usa la numerazione del dataset realtime, non
+        // quella GTFS: la prima fermata con stima RT e' la prossima da
+        // servire e da' il vincolo corretto per il progresso sulla tratta.
+        const nextRtStop = (state.mergedStops || []).find(s => s.rtTimeline);
+        tripMapVehicleSequence = nextRtStop != null
+            ? Number(nextRtStop.stop_sequence)
+            : vehicle.current_stop_sequence;
         tripMapVehiclePosition = { lat, lng };
         // La shape puo' non essere ancora stata caricata se la mappa non e'
         // mai stata aperta: serve per proiettare posizione e fermate.
@@ -1838,6 +1894,10 @@ async function getPreviousStopsRealTime() {
 
     const mergedStops = state.mergedStops;
     const timeline = state.stopsJSON;
+    // I dettagli per fermata arrivano solo dal feed passages: se non ha
+    // risposto nemmeno alla richiesta principale le singole chiamate
+    // fallirebbero una per una (o con timeline GTFS-RT non servono affatto).
+    if (state.rtTimelineSource !== 'passages') return;
     const currentIds = String(state.currentStopId || '').split('-');
     const currentStopIndex = mergedStops.findIndex(stop => currentIds.includes(String(stop.stop_id)));
     if (currentStopIndex < 0 || !timeline.length) return;
@@ -1905,11 +1965,15 @@ function updateSingleStopInTimeline(stop, selectedStopIdx, domEl = null) {
         : ((arrivalMin % 1440) - nowMin + 1440) % 1440;
     const isPrevious = isVisitedMapStop(tripMapStops[index] || stop);
     const timeElapsed = circDiff != null && circDiff > 720;
+    // Il grigio "no-rt" segnala una fermata non coperta da un feed realtime
+    // CHE HA RISPOSTO. Se il canale RT e' del tutto assente (feed irraggiun-
+    // gibile, corsa non attiva) tutta la lista resta coi colori normali.
+    const rtChannelActive = Array.isArray(state.stopsJSON) && state.stopsJSON.length > 0;
 
     let statusClass = '';
     if (isPrevious) statusClass = 'passed';
     else if (isSelected) statusClass = 'current current-stop-item';
-    else if (!stop.hasRealTime) statusClass = 'no-rt';
+    else if (!stop.hasRealTime && rtChannelActive) statusClass = 'no-rt';
 
     // --- GESTIONE VISUALIZZAZIONE ORARIO ---
     let timeDisplay = "--:--";
@@ -1964,7 +2028,7 @@ function updateSingleStopInTimeline(stop, selectedStopIdx, domEl = null) {
     }
 
     stopEl.innerHTML = `
-        <div class="stop-line ${isPrevious ? 'passed' : (!stop.hasRealTime ? 'no-rt' : '')}"></div>
+        <div class="stop-line ${isPrevious ? 'passed' : (!stop.hasRealTime && rtChannelActive ? 'no-rt' : '')}"></div>
         <div class="stop-marker ${statusClass}"></div>
         <div class="stop-content">
             <div class="stop-name">${stop.stop_name}</div>

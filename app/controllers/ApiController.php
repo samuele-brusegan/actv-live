@@ -722,6 +722,134 @@ class ApiController {
         echo json_encode(['success'=>true, 'service'=>$service, 'vehicles'=>$selected], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
+    /**
+     * Stime realtime per fermata di una corsa GTFS statica.
+     * Sostituisce lo scraping di oraritemporeale.actv.it (protetto da WAF):
+     * il feed GTFS-RT tripUpdates riporta gia' le previsioni per fermata.
+     * L'associazione feed→corsa avviene per contenuto (stop_id + orari),
+     * perche' gli id 800_* del feed non corrispondono ai 794_* dello statico.
+     */
+    function realtimeTripStops() {
+        header('Content-Type: application/json');
+        header('Cache-Control: public, max-age=5, stale-while-revalidate=10');
+        $tripId = trim((string)($_GET['tripId'] ?? $_GET['trip_id'] ?? ''));
+        $service = ($_GET['service'] ?? '') === 'navigation' ? 'navigation' : 'automobilistico';
+        if ($tripId === '') { http_response_code(400); echo json_encode(['success'=>false,'error'=>'Missing tripId']); return; }
+        require_once BASE_PATH . '/app/services/GtfsRealtime.php';
+        require_once BASE_PATH . '/app/services/ResponseCache.php';
+        try {
+            $result = ResponseCache::remember('realtime-trip-stops-' . $service . '-' . $tripId, 15,
+                fn() => $this->matchTripUpdates($tripId, $service));
+        } catch (Throwable $e) {
+            $result = ['matched' => false];
+        }
+        echo json_encode(['success' => true] + $result, JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * Trova l'entita' tripUpdates che rappresenta la corsa statica $tripId:
+     * stesso route_id, almeno il 60% delle fermate del feed presenti nel
+     * percorso GTFS e scostamento (tempo previsto - ritardo) vs orario di
+     * linea mediano entro 10 minuti e separato dagli altri candidati.
+     */
+    private function matchTripUpdates(string $tripId, string $service): array {
+        $db = $this->getDb();
+        $stopTimes = $db->query(
+            "SELECT stops.stop_name, stop_times.stop_id, stop_times.stop_sequence,
+                    stop_times.arrival_time, stop_times.departure_time
+             FROM stop_times JOIN stops ON stops.stop_id = stop_times.stop_id
+             WHERE stop_times.trip_id = ? ORDER BY stop_times.stop_sequence",
+            [$tripId]
+        );
+        if (!is_array($stopTimes) || !count($stopTimes)) return ['matched' => false];
+        $tripRows = $db->query("SELECT route_id, trip_headsign FROM trips WHERE trip_id = ?", [$tripId]);
+        $routeId = (string)($tripRows[0]['route_id'] ?? '');
+
+        $normStopId = fn($id) => is_numeric($id) ? (string)(int)$id : (string)$id;
+        $gtfsByStop = [];
+        foreach ($stopTimes as $st) $gtfsByStop[$normStopId($st['stop_id'])] = $st;
+
+        $toSec = function ($hms) {
+            if (!is_string($hms) || !preg_match('/^(\d+):(\d+)(?::(\d+))?$/', $hms, $m)) return null;
+            return ((int)$m[1] * 3600 + (int)$m[2] * 60 + (int)($m[3] ?? 0)) % 86400;
+        };
+
+        $candidates = [];
+        foreach (GtfsRealtime::read('updates', $service) as $update) {
+            if (($update['status'] ?? '') === 'cancelled') continue;
+            if ($routeId !== '' && (string)($update['route_id'] ?? '') !== $routeId) continue;
+            $stus = $update['stop_time_updates'] ?? [];
+            if (!is_array($stus) || !count($stus)) continue;
+            $matched = 0;
+            $offsets = [];
+            foreach ($stus as $stu) {
+                $sid = (string)($stu['stop_id'] ?? '');
+                if ($sid === '') continue;
+                $stop = $gtfsByStop[$normStopId($sid)] ?? null;
+                if ($stop === null) continue;
+                $matched++;
+                $isArrival = is_array($stu['arrival'] ?? null) && isset($stu['arrival']['time']);
+                $event = $isArrival ? $stu['arrival'] : ($stu['departure'] ?? null);
+                if (!is_array($event) || !isset($event['time'])) continue;
+                $scheduled = $toSec($isArrival ? ($stop['arrival_time'] ?? null) : ($stop['departure_time'] ?? null))
+                    ?? $toSec($stop['arrival_time'] ?? null);
+                if ($scheduled === null) continue;
+                $predicted = (((int)$event['time'] - (int)($event['delay'] ?? 0)) % 86400 + 86400) % 86400;
+                $offsets[] = abs(($predicted - $scheduled + 43200) % 86400 - 43200);
+            }
+            if ($matched < 2 || !count($offsets)) continue;
+            sort($offsets);
+            $candidates[] = [
+                'update' => $update,
+                'matched' => $matched,
+                'coverage' => $matched / count($stus),
+                'offset' => $offsets[intdiv(count($offsets), 2)],
+            ];
+        }
+
+        usort($candidates, fn($a, $b) => $a['offset'] <=> $b['offset'] ?: $b['matched'] <=> $a['matched']);
+        $best = null;
+        foreach ($candidates as $candidate) {
+            if ($candidate['coverage'] < 0.6 || $candidate['offset'] > 600) break;
+            $best = $candidate;
+            break;
+        }
+        if ($best !== null && isset($candidates[1]) && $candidates[1]['coverage'] >= 0.6
+            && $candidates[1]['offset'] - $best['offset'] < 240) {
+            // Due corse della stessa linea indistinguibili per orario: meglio
+            // nessuna stima piuttosto che quella della corsa sbagliata.
+            $best = null;
+        }
+        if ($best === null) return ['matched' => false];
+
+        $update = $best['update'];
+        $stops = [];
+        foreach ($update['stop_time_updates'] as $stu) {
+            $sid = (string)($stu['stop_id'] ?? '');
+            $event = (is_array($stu['arrival'] ?? null) && isset($stu['arrival']['time']))
+                ? $stu['arrival'] : ($stu['departure'] ?? null);
+            if (!is_array($event) || !isset($event['time'])) continue;
+            $stop = $gtfsByStop[$normStopId($sid)] ?? null;
+            $stops[] = [
+                'stop_id' => $sid,
+                'stop_sequence' => $stu['stop_sequence'] ?? null,
+                'stop_name' => $stop['stop_name'] ?? null,
+                'time' => (int)$event['time'],
+                'delay' => (int)($event['delay'] ?? 0),
+                'schedule_relationship' => $stu['schedule_relationship'] ?? null,
+            ];
+        }
+
+        return [
+            'matched' => true,
+            'feed_trip_id' => (string)($update['trip_id'] ?? ''),
+            'vehicle_id' => (string)($update['vehicle_id'] ?? ''),
+            'status' => (string)($update['status'] ?? 'scheduled'),
+            'delay_seconds' => (int)($update['delay_seconds'] ?? 0),
+            'stops' => $stops,
+        ];
+    }
+
     private function enrichRealtimeVehicleTrips(array $vehicles, string $service): array {
         $base = BASE_PATH . '/data/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '');
         $trips = is_file($base . '/trips.json') ? json_decode((string)file_get_contents($base . '/trips.json'), true) : [];
@@ -739,8 +867,18 @@ class ApiController {
         foreach ($vehicles as &$vehicle) {
             $vid = (string)($vehicle['trip_id'] ?? '');
             if ($vid !== '' && !isset($trips[$vid]) && preg_match('/_(\d+)$/', $vid, $m) && isset($tripBySuffix[$m[1]])) {
-                $vehicle['trip_id'] = $tripBySuffix[$m[1]];
-                $vehicle['trip_id_rt'] = $vid;
+                // Il suffisso NON identifica la stessa corsa tra dataset diversi
+                // (AUT_*_800_30383 e AUT_*_794_30383 sono linee diverse): applica
+                // la rimappatura solo se il trip trovato dichiara la stessa
+                // route del feed realtime, altrimenti il trip_id resta quello
+                // originale ed evita associazioni errate.
+                $candidate = $trips[$tripBySuffix[$m[1]]] ?? null;
+                $candidateRoute = (string)(is_array($candidate) ? ($candidate['route_id'] ?? '') : '');
+                $feedRoute = (string)($vehicle['route_id'] ?? '');
+                if ($feedRoute === '' || $candidateRoute === $feedRoute) {
+                    $vehicle['trip_id'] = $tripBySuffix[$m[1]];
+                    $vehicle['trip_id_rt'] = $vid;
+                }
             }
             $trip = $trips[(string)($vehicle['trip_id'] ?? '')] ?? null;
             $routeId = (string)((is_array($trip) ? ($trip['route_id'] ?? null) : null) ?? $vehicle['route_id'] ?? '');

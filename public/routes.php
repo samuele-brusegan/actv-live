@@ -53,6 +53,7 @@ $router->add('/api/line-colors'         , 'ApiController', 'lineColors');
 $router->add('/api/navigation/passages' , 'ApiController', 'navigationPassages');
 $router->add('/api/navigation/vehicles' , 'ApiController', 'navigationVehicles');
 $router->add('/api/realtime/vehicles'   , 'ApiController', 'realtimeVehicles');
+$router->add('/api/realtime/trip-stops' , 'ApiController', 'realtimeTripStops');
 $router->add('/api/stop-lines'          , 'ApiController', 'stopLines');
 $router->add('/api/lines-shapes'        , 'ApiController', 'linesShapes');
 $router->add('/api/trip-stops'          , 'ApiController', 'tripStops');
