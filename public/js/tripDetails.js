@@ -465,6 +465,7 @@ async function fetchTripStopsTimeline() {
 async function fetchGtfsRtTripStops() {
     try {
         const params = new URLSearchParams({ service: 'automobilistico', tripId: state.tripId });
+        if (state.currentStopId) params.set('stopId', state.currentStopId);
         const response = await fetch(`/api/realtime/trip-stops?${params.toString()}`, { cache: 'no-store' });
         if (!response.ok) return null;
         const data = await response.json();

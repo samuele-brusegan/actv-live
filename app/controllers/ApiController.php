@@ -733,13 +733,14 @@ class ApiController {
         header('Content-Type: application/json');
         header('Cache-Control: public, max-age=5, stale-while-revalidate=10');
         $tripId = trim((string)($_GET['tripId'] ?? $_GET['trip_id'] ?? ''));
+        $stopId = trim((string)($_GET['stopId'] ?? $_GET['stop_id'] ?? ''));
         $service = ($_GET['service'] ?? '') === 'navigation' ? 'navigation' : 'automobilistico';
         if ($tripId === '') { http_response_code(400); echo json_encode(['success'=>false,'error'=>'Missing tripId']); return; }
         require_once BASE_PATH . '/app/services/GtfsRealtime.php';
         require_once BASE_PATH . '/app/services/ResponseCache.php';
         try {
-            $result = ResponseCache::remember('realtime-trip-stops-' . $service . '-' . $tripId, 15,
-                fn() => $this->matchTripUpdates($tripId, $service));
+            $result = ResponseCache::remember('realtime-trip-stops-' . $service . '-' . $tripId . '-' . $stopId, 15,
+                fn() => $this->matchTripUpdates($tripId, $service, $stopId));
         } catch (Throwable $e) {
             $result = ['matched' => false];
         }
@@ -749,10 +750,12 @@ class ApiController {
     /**
      * Trova l'entita' tripUpdates che rappresenta la corsa statica $tripId:
      * stesso route_id, almeno il 60% delle fermate del feed presenti nel
-     * percorso GTFS e scostamento (tempo previsto - ritardo) vs orario di
-     * linea mediano entro 10 minuti e separato dagli altri candidati.
+     * percorso GTFS e scostamento mediano fra orario previsto e orario di
+     * linea entro 15 minuti. Quando due candidati restano indistinguibili
+     * per scostamento E per posizione della prima stima nel percorso,
+     * l'associazione viene considerata ambigua e scartata.
      */
-    private function matchTripUpdates(string $tripId, string $service): array {
+    private function matchTripUpdates(string $tripId, string $service, string $selectedStopId = ''): array {
         $db = $this->getDb();
         $stopTimes = $db->query(
             "SELECT stops.stop_name, stop_times.stop_id, stop_times.stop_sequence,
@@ -767,11 +770,19 @@ class ApiController {
 
         $normStopId = fn($id) => is_numeric($id) ? (string)(int)$id : (string)$id;
         $gtfsByStop = [];
-        foreach ($stopTimes as $st) $gtfsByStop[$normStopId($st['stop_id'])] = $st;
+        $gtfsIndex = [];
+        foreach ($stopTimes as $i => $st) {
+            $key = $normStopId($st['stop_id']);
+            $gtfsByStop[$key] = $st;
+            $gtfsIndex[$key] ??= $i;
+        }
 
-        $toSec = function ($hms) {
+        // Il feed riporta epoch reali (UTC), le tabelle GTFS orari locali
+        // Roma anche oltre le 24: si converte l'orario di linea in epoch.
+        $romeMidnight = (new DateTime('today', new DateTimeZone('Europe/Rome')))->getTimestamp();
+        $toEpoch = function ($hms) use ($romeMidnight) {
             if (!is_string($hms) || !preg_match('/^(\d+):(\d+)(?::(\d+))?$/', $hms, $m)) return null;
-            return ((int)$m[1] * 3600 + (int)$m[2] * 60 + (int)($m[3] ?? 0)) % 86400;
+            return $romeMidnight + (int)$m[1] * 3600 + (int)$m[2] * 60 + (int)($m[3] ?? 0);
         };
 
         $candidates = [];
@@ -791,34 +802,47 @@ class ApiController {
                 $isArrival = is_array($stu['arrival'] ?? null) && isset($stu['arrival']['time']);
                 $event = $isArrival ? $stu['arrival'] : ($stu['departure'] ?? null);
                 if (!is_array($event) || !isset($event['time'])) continue;
-                $scheduled = $toSec($isArrival ? ($stop['arrival_time'] ?? null) : ($stop['departure_time'] ?? null))
-                    ?? $toSec($stop['arrival_time'] ?? null);
+                $scheduled = $toEpoch($isArrival ? ($stop['arrival_time'] ?? null) : ($stop['departure_time'] ?? null))
+                    ?? $toEpoch($stop['arrival_time'] ?? null);
                 if ($scheduled === null) continue;
-                $predicted = (((int)$event['time'] - (int)($event['delay'] ?? 0)) % 86400 + 86400) % 86400;
-                $offsets[] = abs(($predicted - $scheduled + 43200) % 86400 - 43200);
+                // Il ritardo effettivo vs orario di linea discrimina la corsa:
+                // corse diverse della stessa linea distano di un headway.
+                $offsets[] = abs((int)$event['time'] - $scheduled);
             }
             if ($matched < 2 || !count($offsets)) continue;
             sort($offsets);
+            $firstKey = isset($stus[0]['stop_id']) ? $normStopId($stus[0]['stop_id']) : '';
             $candidates[] = [
                 'update' => $update,
                 'matched' => $matched,
                 'coverage' => $matched / count($stus),
                 'offset' => $offsets[intdiv(count($offsets), 2)],
+                'firstIdx' => $gtfsIndex[$firstKey] ?? null,
             ];
         }
 
+        // Scostamento orario come ordinamento primario; la posizione della
+        // prima stima serve solo a disambiguare corse con offset simile.
         usort($candidates, fn($a, $b) => $a['offset'] <=> $b['offset'] ?: $b['matched'] <=> $a['matched']);
         $best = null;
         foreach ($candidates as $candidate) {
-            if ($candidate['coverage'] < 0.6 || $candidate['offset'] > 600) break;
+            // Offset = scostamento medio delle stime dall'orario di linea:
+            // accetta fino a 15 minuti di ritardo effettivo della corsa.
+            if ($candidate['coverage'] < 0.6 || $candidate['offset'] > 900) break;
             $best = $candidate;
             break;
         }
-        if ($best !== null && isset($candidates[1]) && $candidates[1]['coverage'] >= 0.6
-            && $candidates[1]['offset'] - $best['offset'] < 240) {
-            // Due corse della stessa linea indistinguibili per orario: meglio
-            // nessuna stima piuttosto che quella della corsa sbagliata.
-            $best = null;
+        if ($best !== null) {
+            foreach (array_slice($candidates, 1) as $other) {
+                if ($other['coverage'] < 0.6 || $other['offset'] > 900) continue;
+                $closeInTime = abs($other['offset'] - $best['offset']) < 240;
+                $closeInPosition = $best['firstIdx'] !== null && $other['firstIdx'] !== null
+                    ? abs($other['firstIdx'] - $best['firstIdx']) < 4
+                    : true;
+                // Due corse indistinguibili sia per orario sia per posizione:
+                // meglio nessuna stima piuttosto che quella della corsa errata.
+                if ($closeInTime && $closeInPosition) { $best = null; break; }
+            }
         }
         if ($best === null) return ['matched' => false];
 
