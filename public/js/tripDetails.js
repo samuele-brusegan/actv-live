@@ -278,7 +278,9 @@ async function fetchTripId(busTrack, busDirection, day, time, stop, lineId, stop
 
     } catch (e) {
         console.error("Errore fetchTripId:", e);
-        errorPopup("Errore fetchTripId: \"" + text + "\"");
+        // Solo errori HTTP con corpo meritano un toast: un fetch fallito a
+        // livello di rete e' transitorio e coperto dai fallback/retry.
+        if (text) errorPopup("Errore fetchTripId: \"" + text + "\"");
         return null;
     }
 }
@@ -445,7 +447,13 @@ async function fetchGTFSStops(tripId) {
  *  non la elenca piu': si ripiega sulla prima fermata GTFS ancora da
  *  servire, dove la corsa e' di nuovo rintracciabile per trip_id. */
 async function fetchTripStopsTimeline() {
-    const gtfsRt = await fetchGtfsRtTripStops();
+    let gtfsRt = await fetchGtfsRtTripStops();
+    if (gtfsRt === undefined) {
+        // Errore di trasporto (risveglio PWA, cambio rete): una seconda
+        // possibilita' prima del fallback sul remote murato da Incapsula.
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        gtfsRt = await fetchGtfsRtTripStops();
+    }
     if (gtfsRt?.length) {
         state.rtTimelineSource = 'gtfs-rt';
         return gtfsRt;
@@ -467,11 +475,13 @@ async function fetchGtfsRtTripStops() {
         const params = new URLSearchParams({ service: 'automobilistico', tripId: state.tripId });
         if (state.currentStopId) params.set('stopId', state.currentStopId);
         const response = await fetch(`/api/realtime/trip-stops?${params.toString()}`, { cache: 'no-store' });
-        if (!response.ok) return null;
+        if (!response.ok) return undefined;
         const data = await response.json();
         state.rtFeedTripId = data.feed_trip_id || null;
         state.rtVehicleId = data.vehicle_id || null;
         if (!data.matched || !Array.isArray(data.stops) || !data.stops.length) return null;
+        // undefined = errore di trasporto: fetchTripStopsTimeline riprova una
+        // volta. null = corsa non nel feed (conclusa/soppressa): fallback reale.
         const names = Object.fromEntries((state.stopsGTFS || []).map(s => [String(s.stop_id), s.stop_name]));
         return data.stops.map(stop => ({
             stop_id: String(stop.stop_id),
@@ -481,7 +491,7 @@ async function fetchGtfsRtTripStops() {
         }));
     } catch (e) {
         console.warn('Trip updates GTFS-RT non disponibili', e);
-        return null;
+        return undefined;
     }
 }
 
@@ -852,7 +862,7 @@ function renderMapStops(stops) {
         if (visited) {
             etaClass = 'done';
             etaMain = '✓';
-            etaSub = 'passata';
+            etaSub = stop.rtPassedAt ? new Date(stop.rtPassedAt).toTimeString().slice(0, 5) : 'passata';
         } else if (rawTime === 'departure') {
             etaClass = 'live';
             etaMain = 'ora';
@@ -1339,6 +1349,10 @@ function updateTripMapProgress(position) {
         renderTimeline();
         return;
     }
+    // Le fermate appena sorpassate registrano l'istante osservato: il feed
+    // tripUpdates non conserva le fermate servite, e' l'unico modo di
+    // mostrare l'orario effettivo di passaggio invece di quello di linea.
+    markStopsPassedSince(tripMapProgress, progress);
     tripMapProgress = { index: progress.index, ratio: progress.ratio };
     const passed = tripMapGeometry.slice(0, progress.index + 1);
     passed.push(progress.point);
@@ -1352,6 +1366,24 @@ function updateTripMapProgress(position) {
     updateMapStopMarkers();
     renderMapStops(tripMapStops);
     renderTimeline();
+}
+
+/** Annota sulle fermate GTFS il timestamp in cui il mezzo le ha superate,
+ *  confrontando il progresso precedente col nuovo. Al primo campione
+ *  (prevProgress null) non si marca: non si sa quando sono passate. */
+function markStopsPassedSince(prevProgress, progress) {
+    if (!prevProgress || !tripMapStopProgress.length) return;
+    const before = prevProgress.index + prevProgress.ratio;
+    const now = prevProgress.index === progress.index && prevProgress.ratio === progress.ratio
+        ? null : Date.now();
+    if (!now) return;
+    const after = progress.index + progress.ratio;
+    tripMapStops.forEach((stop, i) => {
+        const p = tripMapStopProgress[i];
+        if (p && !stop.rtPassedAt && p.index + p.ratio > before && p.index + p.ratio <= after) {
+            stop.rtPassedAt = now;
+        }
+    });
 }
 
 function startTripMapUserLocation() {
@@ -1981,7 +2013,9 @@ function updateSingleStopInTimeline(stop, selectedStopIdx, domEl = null) {
 
     if (isPrevious) {
         const sched = stop.scheduled_arrival || stop.arrival_time;
-        timeDisplay = "Superata · prev. " + String(sched).substring(0, 5);
+        timeDisplay = stop.rtPassedAt
+            ? "Superata · " + new Date(stop.rtPassedAt).toTimeString().slice(0, 5)
+            : "Superata · prev. " + String(sched).substring(0, 5);
     } else if (timeElapsed) {
         timeDisplay = (stop.hasRealTime ? 'Stima trascorsa · ' : 'Orario trascorso · ') + String(stop.arrival_time).substring(0, 5);
     } else if (stop.hasRealTime) {
@@ -2057,6 +2091,7 @@ if (typeof module !== 'undefined' && module.exports) {
         fetchRealTimeInfo,
         fetchTripStopsTimeline,
         pickNextRealtimeStopId,
+        markStopsPassedSince,
         updateHeader,
         selectPreviousStopTrip,
         getPreviousStopsRealTime,
