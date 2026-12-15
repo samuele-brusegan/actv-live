@@ -593,8 +593,8 @@ async function loadPassages() {
 
     if (passages.length === 0 && navigationPassages.length === 0) {
         const message = strike
-            ? "${actvT('js.stop.noPassRt','Nessun passaggio in tempo reale (possibile sciopero). Vedi la bacheca.')}"
-            : "${actvT('js.stop.noPass','Nessun passaggio previsto.')}";
+            ? actvT('js.stop.noPassRt','Nessun passaggio in tempo reale (possibile sciopero). Vedi la bacheca.')
+            : actvT('js.stop.noPass','Nessun passaggio previsto.');
         listContainer.innerHTML = `<p class='text-center text-muted'>${message}</p>`;
         return;
     }
@@ -730,7 +730,7 @@ function expandBoard() {
 /** Crea l'elemento DOM per un singolo passaggio */
 function createPassageCard(p) {
     const lineNameRaw = p.line || "";
-    const destination = p.destination || "${actvT('js.stop.destUnk','Destinazione ignota')}";
+    const destination = p.destination || actvT('js.stop.destUnk','Destinazione ignota');
     const time = p.time;
     const isReal = p.real;
     const stop = p.stop || stationId;
@@ -1102,7 +1102,7 @@ async function loadStopLines() {
     } catch (error) {
         console.error('Errore caricamento linee:', error);
         if (loadingEl) loadingEl.style.display = 'none';
-        if (listEl) listEl.innerHTML = "<p class='text-center text-danger'>${actvT('js.stop.errLines','Errore nel caricamento delle linee.')}</p>";
+        if (listEl) listEl.innerHTML = `<p class='text-center text-danger'>${actvT('js.stop.errLines','Errore nel caricamento delle linee.')}</p>`;
     }
 }
 
@@ -1152,7 +1152,7 @@ function shareWidget() {
 async function init() {
     if (!stationId) {
         const nameEl = document.getElementById('station-name');
-        if (nameEl) nameEl.innerText = "${actvT('js.stop.errId','Errore: ID mancante')}";
+        if (nameEl) nameEl.innerText = actvT('js.stop.errId','Errore: ID mancante');
         const loadingEl = document.getElementById('loading');
         if (loadingEl) loadingEl.style.display = 'none';
         return;
