@@ -12,11 +12,11 @@ class RoutePlanner {
     private $loadedRoutesData = []; // Cache dell'ultima rotta caricata
     private $nameIndex = null; // Index: normalized stop name -> [stop_id, ...]
     
-    public function __construct(string $service = 'automobilistico') {
+    public function __construct(string $service = 'automobilistico', ?string $cacheDir = null) {
         $this->service = $service === 'navigation' ? 'navigation' : 'automobilistico';
-        $this->cacheDir = BASE_PATH . '/data/gtfs/cache/' . $this->service;
+        $this->cacheDir = $cacheDir ?? BASE_PATH . '/data/gtfs/cache/' . $this->service;
         // Compatibilita con la cache storica automobilistica.
-        if ($this->service === 'automobilistico' && !is_file($this->cacheDir . '/routes.json')) {
+        if ($cacheDir === null && $this->service === 'automobilistico' && !is_file($this->cacheDir . '/routes.json')) {
             $this->cacheDir = BASE_PATH . '/data/gtfs/cache';
         }
         $this->routesDir = $this->cacheDir . '/routes';
