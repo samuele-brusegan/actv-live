@@ -21,6 +21,7 @@ $router->add('/aut/stops/stop'          , 'Controller', 'stop');
 $router->add('/lines-map'               , 'Controller', 'linesMap');
 $router->add('/live-map'                , 'Controller', 'liveMap');
 $router->add('/trip-details'            , 'Controller', 'tripDetails');
+$router->add('/trip-map'                , 'Controller', 'tripMap');
 $router->add('/widget'                  , 'Controller', 'widget');
 $router->add('/delay-stats'             , 'Controller', 'delayStats');
 $router->add('/routes'                  , 'Controller', 'routes');

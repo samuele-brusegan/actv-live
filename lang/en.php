@@ -3,7 +3,7 @@
 return [
     'home.about' => 'About Bussolà',
     'home.mapHelp' => 'Open the map and tap a stop to see departures.',
-    'home.query' => 'Search stop, pier or code',
+    'home.query' => 'Search stop, dock or code',
     'home.moreStops' => 'All stops',
     'home.results' => 'Results',
     'home.noMatches' => 'No stops found',
@@ -311,6 +311,7 @@ return [
     'tripDetails.upcoming' => 'Upcoming',
     'tripDetails.alertNearMe' => 'Notify me when the vehicle is within',
     'tripDetails.alertOff' => 'Off',
+    'tripDetails.diagTitle' => 'Vehicle search diagnostics',
 
     // === Delay history ===
     'delay.title' => 'Delay History',

@@ -8,7 +8,7 @@
 
     const tabs = [
         ['/', 'Home', 'M3 10 12 3l9 7v11h-6v-7H9v7H3Z', ['/home-alt']],
-        ['/stopList', actvT('js.appShell.stops', 'Fermate'), 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0', ['/fermata','/aut/stops/stop','/line-schedule','/trip-details']],
+        ['/stopList', actvT('js.appShell.stops', 'Fermate'), 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0', ['/fermata','/aut/stops/stop','/line-schedule','/trip-details','/trip-map']],
         ['/route-finder', actvT('profile.routes','Percorsi'), 'M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0H18a3.5 3.5 0 0 1 0 7H6a3.5 3.5 0 0 0 0 7h10m0 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0', ['/route-results','/route-details','/station-selector','/trip-finder']],
         ['/live-map', actvT('tripDetails.mapTab','Mappa'), 'M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17', ['/lines-map']],
         ['/profile', actvT('profile.title','Profilo'), 'M17 7a5 5 0 1 1-10 0 5 5 0 1 1 10 0M3 21a9 7 0 0 1 18 0Z', ['/feedback','/privacy','/delete-cookie','/delay-stats','/credits','/beta']]

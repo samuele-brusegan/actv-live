@@ -18,7 +18,7 @@
         <script type="module" src="https://cdn.jsdelivr.net/npm/ldrs/dist/auto/hatch.js"></script>
     </head>
 
-    <body>
+    <body data-trip-view="stops">
 
     <!-- Header -->
     <div class="header-green">
@@ -47,10 +47,6 @@
             </div>
         </div>
 
-        <nav class="trip-views" aria-label="<?= te('meta.tripDetails.title') ?>">
-            <a href="#stops" aria-current="page"><?= te('tripDetails.stopsTab') ?></a>
-            <a href="#map"><?= te('tripDetails.mapTab') ?></a>
-        </nav>
         <div class="main-card">
             <div class="ride-choice" hidden>
                 <label for="ride-stop"><?= te('profile.alight') ?></label>
@@ -74,30 +70,8 @@
             </div>
         </div>
 
-
-        <div id="trip-map-dialog" class="trip-map-dialog" hidden aria-label="<?= te('tripDetails.mapAria') ?>">
-            <div id="trip-map"></div>
-            <header class="trip-map-header">
-                <button class="trip-map-close" type="button" onclick="location.hash='stops'" aria-label="<?= te('tripDetails.closeMap') ?>">&larr;</button>
-                <div class="trip-map-heading">
-                    <span id="trip-map-line" class="trip-map-line-badge">--</span>
-                    <div><strong id="trip-map-title"><?= te('tripDetails.mapTitle') ?></strong><small id="trip-map-direction"><?= te('ui.loading') ?></small></div>
-                </div>
-                <div id="trip-map-status" class="trip-map-status"><span class="trip-map-live-dot"></span><?= te('tripDetails.loadingRoute') ?></div>
-                <div id="trip-map-alert" class="trip-map-alert">
-                    <?= getIcon('notifications', 15) ?>
-                    <label for="trip-map-alert-distance" class="trip-map-alert-label"><?= te('tripDetails.alertNearMe') ?></label>
-                    <select id="trip-map-alert-distance" class="trip-map-alert-select">
-                        <option value="0"><?= te('tripDetails.alertOff') ?></option>
-                        <option value="100">100 m</option>
-                        <option value="200">200 m</option>
-                        <option value="300">300 m</option>
-                        <option value="500">500 m</option>
-                        <option value="1000">1 km</option>
-                    </select>
-                    <small id="trip-map-alert-note" class="trip-map-alert-note" hidden></small>
-                </div>
-            </header>
-        </div>
+        <a class="trip-fab" href="/trip-map?<?= htmlspecialchars($_SERVER['QUERY_STRING'] ?? '') ?>" aria-label="<?= te('tripDetails.mapTab') ?>" title="<?= te('tripDetails.mapTab') ?>">
+            <?= getIcon('bus', 28) ?>
+        </a>
     </body>
 </html>

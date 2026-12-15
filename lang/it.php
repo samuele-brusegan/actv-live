@@ -4,7 +4,7 @@
 return [
     'home.about' => 'Informazioni su Bussolà',
     'home.mapHelp' => 'Apri la mappa e tocca una fermata per vedere i passaggi.',
-    'home.query' => 'Cerca fermata, pontile o codice',
+    'home.query' => 'Cerca fermata, imbarcadero o codice',
     'home.moreStops' => 'Tutte le fermate',
     'home.results' => 'Risultati',
     'home.noMatches' => 'Nessuna fermata trovata',
@@ -312,6 +312,7 @@ return [
     'tripDetails.upcoming' => 'Da raggiungere',
     'tripDetails.alertNearMe' => 'Avvisami se il mezzo è entro',
     'tripDetails.alertOff' => 'Disattivato',
+    'tripDetails.diagTitle' => 'Diagnostica ricerca mezzo',
 
     // === Storico ritardi ===
     'delay.title' => 'Storico Ritardi',

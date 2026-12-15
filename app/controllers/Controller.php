@@ -106,6 +106,10 @@ class Controller {
         require_once BASE_PATH . '/app/views/tripDetails.php';
     }
 
+    function tripMap() {
+        require_once BASE_PATH . '/app/views/tripMap.php';
+    }
+
     function adminLogin() {
         $error = null;
 

@@ -74,9 +74,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     state.currentStopId = urlParams.get('stopId');
     state.arrivalTime = urlParams.get('time'); */
 
+    TRIP_PAGE_VIEW = document.body?.dataset?.tripView === 'map' ? 'map' : 'stops';
     init();
     window.addEventListener('hashchange', syncTripView);
     syncTripView();
+    document.querySelector('.trip-map-stops-header')?.addEventListener('click', () => {
+        document.querySelector('.trip-map-stops')?.classList.toggle('collapsed');
+    });
 });
 
 /** Inizializzazione della pagina */
@@ -572,18 +576,23 @@ function renderTimeline() {
     }
 }
 
-/** Apre la mappa della corsa senza perdere il dettaglio corrente. */
+/** 'stops' su /trip-details, 'map' su /trip-map: le due viste sono slug
+ *  distinti; il FAB su fermate porta alla mappa e la freccia della mappa
+ *  torna a fermate. Valorizzato a DOMContentLoaded perche' lo script e'
+ *  caricato in <head> e document.body ancora non esiste. */
+let TRIP_PAGE_VIEW = 'stops';
+
 function syncTripView() {
-    const showMap = location.hash === '#map';
-    if (showMap) openMap();
-    else closeMap();
-    const visible = document.getElementById('trip-map-dialog')?.hidden === false;
-    if (showMap && !visible) history.replaceState(null, '', '#stops');
-    document.querySelectorAll('.trip-views a').forEach(link => {
-        if (link.hash === (visible ? '#map' : '#stops')) link.setAttribute('aria-current', 'page');
-        else link.removeAttribute('aria-current');
-    });
-    document.querySelectorAll('.header-green, .main-card, .actv-bottom-nav').forEach(el => el.inert = visible);
+    if (TRIP_PAGE_VIEW === 'map') {
+        openMap();
+        return;
+    }
+    // Compatibilita': i link datati /trip-details?...#map aprono il nuovo slug.
+    if (location.hash === '#map') {
+        location.replace(`/trip-map${location.search}`);
+        return;
+    }
+    closeMap();
 }
 
 async function openMap() {
@@ -595,6 +604,7 @@ async function openMap() {
     }
     dialog.hidden = false;
     document.body.classList.add('trip-map-open');
+    document.querySelectorAll('.header-green, .main-card, .actv-bottom-nav, .trip-fab').forEach(el => el.inert = true);
     updateTripMapHeader();
 
     if (!tripMap) {
@@ -621,9 +631,11 @@ function updateTripMapHeader() {
 }
 
 function closeMap() {
+    if (TRIP_PAGE_VIEW === 'map') return;
     const dialog = document.getElementById('trip-map-dialog');
     if (dialog) dialog.hidden = true;
     document.body.classList.remove('trip-map-open');
+    document.querySelectorAll('.header-green, .main-card, .actv-bottom-nav, .trip-fab').forEach(el => el.inert = false);
     clearInterval(tripMapRefreshTimer);
     tripMapRefreshTimer = null;
     // Con l'avviso di prossimita' attivo il watch GPS resta acceso anche a
@@ -635,7 +647,9 @@ function closeMap() {
 }
 
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !document.getElementById('trip-map-dialog')?.hidden) location.hash = 'stops';
+    if (event.key !== 'Escape' || TRIP_PAGE_VIEW !== 'map') return;
+    if (document.getElementById('trip-map-dialog')?.hidden) return;
+    location.href = `/trip-details${location.search}`;
 });
 
 function mapStopTime(stop) {
@@ -1551,6 +1565,18 @@ function checkTripProximityAlert() {
     }
 }
 
+/** Log diagnostico visibile sotto lo status della mappa: raccoglie la
+ *  catena di decisione della ricerca del mezzo (match esatto, filtri
+ *  posizione/tratta/linea) cosi' si capisce perche' "nessun mezzo attivo". */
+const tripDebugLines = [];
+function tripDiag(message) {
+    const stamp = new Date().toLocaleTimeString('it-IT');
+    tripDebugLines.push(`[${stamp}] ${message}`);
+    if (tripDebugLines.length > 40) tripDebugLines.splice(0, tripDebugLines.length - 40);
+    const log = document.getElementById('trip-debug-log');
+    if (log) log.innerHTML = tripDebugLines.map(line => `<div>${escapeMapHtml(line)}</div>`).join('');
+}
+
 /** Anche senza mappa aperta aggiorna posizione e progresso del mezzo: la
  *  timeline mostra la distanza bus-fermata lungo la shape refined. */
 async function refreshTripVehicle() {
@@ -1558,12 +1584,18 @@ async function refreshTripVehicle() {
     tripMapVehicleRefreshing = true;
     const status = document.getElementById('trip-map-status');
     if (status) status.innerHTML = `<span class="trip-map-live-dot"></span>${actvT('js.td.searching','Ricerca del mezzo in corso…')}`;
+    const diag = TRIP_PAGE_VIEW === 'map' || document.getElementById('trip-debug-log') ? tripDiag : () => {};
     try {
         const params = new URLSearchParams({ service: state.service || 'automobilistico', tripId: state.tripId, nearby: NEARBY_BUS_RADIUS_M });
+        diag(`Ricerca veicolo — tripId: ${state.tripId}, service: ${state.service || 'automobilistico'}, fermate GTFS caricate: ${state.stopsGTFS?.length ?? 0}`);
         const response = await fetch(`/api/realtime/vehicles?${params.toString()}`, { cache: 'no-store' });
         if (!response.ok) throw new Error(actvT('js.live.noPos','Posizione non disponibile'));
         const payload = await response.json();
         const vehicles = Array.isArray(payload) ? payload : payload.vehicles || [];
+        diag(`Feed mirato: ${vehicles.length} veicoli ricevuti`);
+        const idMatches = vehicles.filter(item => String(item.trip_id || '') === String(state.tripId) || String(item.trip_id_rt || '') === String(state.tripId));
+        diag(`Match per trip_id/trip_id_rt: ${idMatches.length}` +
+            (idMatches.length ? ' — ' + idMatches.map(item => `${item.vehicle_label || item.vehicle_id || '?'} (posizione live: ${vehicleHasLivePosition(item) ? 'sì' : 'no'}, route_guess: ${item.route_guess ? 'sì' : 'no'}, ts: ${item.position_timestamp ?? 'n/d'})`).join(' | ') : ''));
         let vehicle = selectTripVehicle(vehicles, state.tripId);
         let guessed = false;
         let shownVehicles = null;
@@ -1572,7 +1604,9 @@ async function refreshTripVehicle() {
             // entro TRIP_TRACK_RADIUS_M dalla tratta (tutti se la geometria
             // non e' disponibile) e cerca un candidato plausibile.
             if (tripMapGeometry.length < 2) await ensureTripGeometry().catch(() => null);
-            const active = (await fetchAllServiceVehicles()).filter(item => vehicleHasLivePosition(item));
+            const all = await fetchAllServiceVehicles();
+            const active = all.filter(item => vehicleHasLivePosition(item));
+            diag(`Feed completo: ${all.length} veicoli, ${active.length} con posizione live (≤120 s), geometria tratta: ${tripMapGeometry.length >= 2 ? tripMapGeometry.length + ' punti' : 'assente'}`);
             const trackVehicles = tripMapGeometry.length >= 2
                 ? active.filter(item => distanceToTripTrackMeters([
                     Number(item.vehicle_position.lat), Number(item.vehicle_position.lon)
@@ -1580,11 +1614,25 @@ async function refreshTripVehicle() {
                 : active;
             const tripLine = stripLineVariantSuffix(state.line);
             const sameLine = tripLine ? trackVehicles.filter(item => stripLineVariantSuffix(item.route_short_name) === tripLine) : [];
+            diag(`Entro ${TRIP_TRACK_RADIUS_M} m dalla tratta: ${trackVehicles.length} — sulla linea ${tripLine || '?'}: ${sameLine.length}` +
+                (sameLine.length ? ' — ' + sameLine.map(item => item.vehicle_label || item.vehicle_id || item.route_short_name || '?').join(', ') : ''));
+            // Se il trip_id richiesto porta una release diversa da quella del
+            // feed (es. link salvato prima di un aggiornamento GTFS) il match
+            // esatto non puo' mai riuscire: lo segnaliamo esplicitamente.
+            const requestedRelease = String(state.tripId).match(/_(\d+)_\d+$/)?.[1];
+            const feedRelease = all.map(item => String(item.trip_id || '').match(/_(\d+)_\d+$/)?.[1]).find(Boolean)
+                || all.map(item => String(item.trip_id_rt || '').match(/_(\d+)_\d+$/)?.[1]).find(Boolean);
+            if (requestedRelease && feedRelease && requestedRelease !== feedRelease) {
+                diag(`⚠ Release diversa: il link chiede ${requestedRelease}, il feed realtime espone ${feedRelease} — il trip_id è di una release GTFS precedente`);
+            }
             vehicle = pickLikelyTripVehicle(sameLine);
             guessed = vehicle != null;
+            diag(vehicle ? `Candidato stimato: ${vehicle.vehicle_label || vehicle.vehicle_id || '?'} (linea ${vehicle.route_short_name || '?'})` : 'Nessun candidato plausibile');
             // Gli altri mezzi della stessa linea restano visibili accanto al
             // candidato scelto; senza candidato si vedono tutti i mezzi.
             shownVehicles = guessed ? sameLine.filter(item => item !== vehicle) : trackVehicles;
+        } else {
+            diag(`Mezzo identificato: ${vehicle.vehicle_label || vehicle.vehicle_id || '?'} (match esatto)`);
         }
         const lat = Number(vehicle?.vehicle_position?.lat), lng = Number(vehicle?.vehicle_position?.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) {

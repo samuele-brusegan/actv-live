@@ -157,14 +157,14 @@ body.trip-map-open { overflow: hidden; }
 .trip-map-dialog { position: fixed; inset: 0; z-index: 3000; background: var(--color-bg-light); font-family: var(--font-primary); }
 .trip-map-dialog[hidden] { display: none; }
 #trip-map { width: 100%; height: 100%; }
-.trip-map-header { position: absolute; z-index: 1100; inset: 0 0 auto; min-height: 92px; display: grid; grid-template-columns: 44px minmax(0,1fr); grid-template-areas: "back heading" "status status" "alert alert"; align-items: center; gap: 6px 12px; padding: 12px 16px 14px; color: var(--color-white); background: var(--color-primary-green); box-shadow: 0 3px 12px rgba(0,0,0,.2); }
+.trip-map-header { position: absolute; z-index: 1100; inset: 0 0 auto; min-height: 92px; display: grid; grid-template-columns: 44px minmax(0,1fr); grid-template-areas: "back heading" "status status" "alert alert" "debug debug"; align-items: center; gap: 6px 12px; padding: 12px 16px 14px; color: var(--color-white); background: var(--color-primary-green); box-shadow: 0 3px 12px rgba(0,0,0,.2); }
 .trip-map-alert { grid-area: alert; display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 12px; font-weight: 600; }
 .trip-map-alert svg { flex: none; width: 15px; height: 15px; opacity: .9; }
 .trip-map-alert-label { opacity: .95; white-space: nowrap; }
 .trip-map-alert-select { padding: 3px 9px; border: 1px solid rgba(255,255,255,.42); border-radius: 999px; background: rgba(255,255,255,.16); color: var(--color-white); font: inherit; cursor: pointer; }
 .trip-map-alert-select option { color: #111; }
 .trip-map-alert-note { font-weight: 500; opacity: .9; }
-.trip-map-close { grid-area: back; width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: var(--color-white); font-size: 25px; line-height: 1; cursor: pointer; }
+.trip-map-close { grid-area: back; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: var(--color-white); font-size: 25px; line-height: 1; text-decoration: none; cursor: pointer; }
 .trip-map-heading { grid-area: heading; display: flex; min-width: 0; align-items: center; gap: 11px; }
 .trip-map-heading > div { min-width: 0; }
 .trip-map-heading strong, .trip-map-heading small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -172,6 +172,11 @@ body.trip-map-open { overflow: hidden; }
 .trip-map-heading small { margin-top: 2px; opacity: .86; font-size: 12px; }
 .trip-map-line-badge { display: grid; place-items: center; min-width: 43px; min-height: 36px; padding: 4px 8px; border: 2px solid var(--color-white); border-radius: var(--radius-sm, 5px); background: var(--color-actv-red); color: var(--color-white); font-size: 18px; font-weight: 800; }
 .trip-map-status { grid-area: status; display: flex; align-items: center; gap: 7px; min-height: 22px; font-size: 12px; font-weight: 600; opacity: .95; }
+.trip-map-debug { grid-area: debug; font-size: 11px; }
+.trip-map-debug summary { cursor: pointer; font-weight: 650; opacity: .85; list-style-position: inside; }
+.trip-map-debug[open] summary { margin-bottom: 4px; }
+.trip-debug-log { max-height: 140px; padding: 6px 10px; overflow-y: auto; border-radius: 8px; background: rgba(0,0,0,.24); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; line-height: 1.55; }
+.trip-debug-log:empty::before { content: 'In attesa della prima ricerca…'; opacity: .7; }
 .trip-map-live-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #7dffb2; box-shadow: 0 0 0 3px rgba(125,255,178,.18); }
 .trip-map-live-dot.offline { background: var(--color-gold); box-shadow: none; }
 .trip-map-dialog .leaflet-top { top: 140px; }
@@ -234,7 +239,7 @@ body.trip-map-open { overflow: hidden; }
 .trip-map-nearby-icon { width: 30px !important; height: 30px !important; border: 0 !important; background: transparent !important; }
 .trip-map-nearby-badge { display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid #fff; border-radius: 50%; background: var(--nearby-color, #5f6b7a); box-shadow: 0 2px 8px rgba(0,0,0,.38); }
 .trip-map-nearby-badge .trip-map-nearby-line { font-size: 11px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
-@media (min-width: 720px) { .trip-map-header { grid-template-columns: 44px minmax(0,1fr) auto; grid-template-areas: "back heading status" "alert alert alert"; min-height: 72px; } .trip-map-dialog .leaflet-top { top: 118px; } .trip-map-stops { left: auto; width: 390px; } }
+@media (min-width: 720px) { .trip-map-header { grid-template-columns: 44px minmax(0,1fr) auto; grid-template-areas: "back heading status" "alert alert alert" "debug debug debug"; min-height: 72px; } .trip-map-dialog .leaflet-top { top: 118px; } .trip-map-stops { left: auto; width: 390px; } }
 
 /* Orario previsto + scostamento sotto i minuti mancanti */
 .time-remaining { flex-wrap: wrap; }
@@ -248,29 +253,16 @@ body.trip-map-open { overflow: hidden; }
 .time-schedule .sched-eta { color: rgba(255,255,255,.85); }
 .time-schedule .sched-time { color: rgba(255,255,255,.6); }
 
-.trip-views {
-    position: sticky;
-    top: 0;
-    z-index: 3010;
-    display: flex;
-    margin: 0 auto;
-    max-width: var(--actv-max);
-    background: var(--actv-surface);
-    border-bottom: 1px solid var(--actv-border);
-}
-.trip-views a {
-    flex: 1;
-    text-align: center;
-    line-height: 48px;
-    text-decoration: none;
-    color: var(--actv-muted);
-    font-weight: 700;
-    border-bottom: 3px solid transparent;
-}
-.trip-views a[aria-current] { color: var(--actv-green-dark); border-color: currentColor; }
-.trip-views + .main-card { margin: 12px auto 0; padding: 20px 16px; }
-.trip-map-open .trip-views { position: fixed; inset: 0 0 auto; max-width: none; }
-.trip-map-dialog { top: 52px; display: flex; flex-direction: column; }
+.trip-details-page .main-card, body[data-trip-view="stops"] .main-card { margin: 12px auto 0; padding: 20px 16px; }
+
+/* FAB verde in posizione Flutter (in basso a destra, sopra la nav): dalla
+ *  vista fermate porta allo slug /trip-map della stessa corsa. */
+.trip-fab { position: fixed; z-index: 2500; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--actv-green, #087f5b); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.32); text-decoration: none; transition: transform .15s ease; }
+.trip-fab:hover { transform: scale(1.06); }
+.trip-fab:active { transform: scale(.94); }
+.trip-fab svg { display: block; }
+
+.trip-map-dialog { top: 0; display: flex; flex-direction: column; }
 .trip-map-dialog .trip-map-header { position: relative; order: -1; flex: none; }
 .trip-map-dialog #trip-map { flex: 1; min-height: 0; }
 .trip-map-dialog .leaflet-top { top: 0; }

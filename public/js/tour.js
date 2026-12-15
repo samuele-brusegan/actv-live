@@ -101,7 +101,7 @@
         },
         {
             page: /^\/trip-details$/,
-            selector: '.trip-views a[href="#map"]',
+            selector: '.trip-fab',
             title: actvT('js.tour.t13','La corsa sulla mappa'),
             text: actvT('js.tour.t13b','Con questo pulsante vedi il percorso sulla mappa e la posizione del mezzo.'),
             action: 'next'
