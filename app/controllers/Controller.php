@@ -50,6 +50,16 @@ class Controller {
             if ($fh) fclose($fh);
         }
         if ($stopName === '' && $slug !== '') {
+            $cacheFile = BASE_PATH . '/data/gtfs/cache/stops.json';
+            $cached = is_file($cacheFile) ? json_decode(file_get_contents($cacheFile), true) : [];
+            foreach ($cached ?: [] as $stop) {
+                if (actv_slugify((string) ($stop['name'] ?? '')) !== $slug) continue;
+                if ($stopName === '') $stopName = (string) $stop['name'];
+                $id = (string) ($stop['id'] ?? '');
+                if ($id !== '' && !in_array($id, $ids, true)) $ids[] = $id;
+            }
+        }
+        if ($stopName === '' && $slug !== '') {
             $file = BASE_PATH . '/data/gtfs/cache/navigation/stops.json';
             $piers = is_file($file) ? json_decode(file_get_contents($file), true) : [];
             foreach ($piers ?: [] as $pier) {
