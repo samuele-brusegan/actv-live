@@ -307,11 +307,15 @@
                 }
             }
             async function getStopsFromGTFS() {
-                if (document.querySelectorAll('.station-item').length != 0) return;
+                // Le card di navigazione condividono la classe station-item e
+                // possono arrivare prima di DOMContentLoaded: il guard guarda
+                // solo le fermate di terra.
+                if (document.querySelectorAll('#stations-list .station-item:not(.navigation-station-item)').length != 0) return;
 
                 try {
                     let res = await fetch('/api/gtfs-stops?return=true');
                     let data = await res.json();
+                    if (!Array.isArray(data) || !data.length) return;
 
                     //remove duplicates by data_url
                     data = data.filter((item, index) => data.findIndex(t => t.data_url === item.data_url) === index);
@@ -322,6 +326,9 @@
             }
             function createStopCards(data) {
                 let stationsList = document.getElementById('stations-list');
+                const emptyMessage = stationsList.querySelector(':scope > p');
+                if (emptyMessage && emptyMessage.textContent.includes(I18N.none)) emptyMessage.remove();
+                const navHeading = stationsList.querySelector('.navigation-section-title');
                 let ids = [];
                 data.forEach(station => {
                     if (station.data_url != null) {
@@ -335,6 +342,7 @@
                     card.classList.add('station-item', 'stop-card');
                     card.setAttribute('data-name', station.stop_name.toUpperCase());
                     card.setAttribute('data-all-ids', JSON.stringify(ids));
+                    card.setAttribute('data-service', 'bus');
                     card.innerHTML = `
                         <div class="d-flex align-items-center" style="width: 100%;">
                             <div class="stop-ids-container">
@@ -352,7 +360,7 @@
                     card.addEventListener('click', () => {
                         window.location.href = typeof actvStopUrl === 'function' ? actvStopUrl(station.stop_name) : `/aut/stops/stop?id=${JSON.parse(card.getAttribute('data-all-ids')).join('-')}&name=${station.stop_name}`;
                     });
-                    stationsList.appendChild(card);
+                    stationsList.insertBefore(card, navHeading);
                 });
                 if (currentView === 'zones') renderZonesIndex();
             }

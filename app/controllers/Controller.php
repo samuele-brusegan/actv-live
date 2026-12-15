@@ -9,7 +9,10 @@ class Controller {
     }
 
     function stops() {
-        $stations = $this->fetchData('https://oraritemporeale.actv.it/aut/backend/page/stops', 0.5);
+        // oraritemporeale.actv.it e' dietro WAF (Incapsula): la chiamata
+        // remota non puo' piu' popolare l'elenco. Le card sono create lato
+        // client da getStopsFromGTFS() via /api/gtfs-stops.
+        $stations = [];
         require_once BASE_PATH . '/app/views/stopList.php';
     }
 
