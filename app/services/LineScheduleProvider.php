@@ -108,6 +108,7 @@ class LineScheduleProvider
                 $row = array_combine($headers, $values);
                 $this->stopTimesByTrip[$tripId][] = [
                     'stop_id'=>$row['stop_id'], 'stop_sequence'=>$row['stop_sequence'],
+                    'arrival_time'=>$row['arrival_time'] ?? $row['departure_time'] ?? '',
                     'departure_time'=>$row['departure_time'] ?? $row['arrival_time'] ?? '',
                 ];
             }
@@ -118,6 +119,18 @@ class LineScheduleProvider
                 usort($this->stopTimesByTrip[$tripId], fn($a, $b) => (int)$a['stop_sequence'] <=> (int)$b['stop_sequence']);
             }
         }
+    }
+
+    public function tripStops(string $tripId): array
+    {
+        if (!isset($this->trips[$tripId])) return [];
+        $this->loadStopTimes([$tripId]);
+        $result = [];
+        foreach ($this->stopTimes($tripId) as $time) {
+            $stop = $this->stops[$time['stop_id']] ?? null;
+            if ($stop) $result[] = $time + $stop + ['trip_id'=>$tripId];
+        }
+        return $result;
     }
 
     private function stopTimes(string $tripId): array

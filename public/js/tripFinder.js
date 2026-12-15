@@ -387,7 +387,9 @@
         } catch (error) {
             sessionStore = null;
         }
-        const savedState = readSessionState();
+        let savedState = readSessionState();
+        const line = new URLSearchParams(window.location?.search).get('line');
+        if (line && line !== savedState?.line) savedState = { line, date: savedState?.date };
         const dateInput = $('date-input');
         if (dateInput && /^\d{4}-\d{2}-\d{2}$/.test(savedState?.date || '')) {
             dateInput.value = savedState.date;

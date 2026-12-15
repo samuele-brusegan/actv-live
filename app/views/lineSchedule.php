@@ -7,17 +7,21 @@
         $SEO = ['title' => t('meta.lineSchedule.title'), 'desc' => t('meta.lineSchedule.desc')];
         require COMMON_HTML_HEAD;
         ?>
-        <link rel="stylesheet" href="/css/lineSchedule.css">
+        <?php $trips = ($_GET['view'] ?? '') === 'trips';
+        $asset = $trips ? 'tripFinder' : 'lineSchedule'; ?>
+        <link rel="stylesheet" href="/css/<?= $asset ?>.css">
         <script src="/js/tour.js"></script>
-        <script defer src="/js/lineSchedule.js"></script>
+        <script defer src="/js/<?= $asset ?>.js"></script>
     </head>
-    <body class="schedule-page">
-        <header class="header-green schedule-brand">
-            <div class="schedule-header">
-                <a href="/" class="schedule-back" aria-label="<?= te('ui.backHome') ?>">&larr;</a>
-                <div><h1><?= te('lineSchedule.title') ?></h1><p><?= te('lineSchedule.subtitle') ?></p></div>
-            </div>
+    <body class="<?= $trips ? 'trip-search-page' : 'schedule-page' ?>">
+        <header class="view-bar">
+            <a href="/stopList"><?= te('js.appShell.stops') ?></a>
+            <nav class="mode-tabs" aria-label="<?= te('lineSchedule.title') ?>">
+                <a href="/line-schedule" <?= !$trips ? 'aria-current="page"' : '' ?>><?= te('profile.schedules') ?></a>
+                <a href="/line-schedule?view=trips" <?= $trips ? 'aria-current="page"' : '' ?>><?= te('home.btnTrip') ?></a>
+            </nav>
         </header>
+        <?php if ($trips): require __DIR__ . '/common/tripSearch.php'; else: ?>
         <main class="schedule-main">
             <section class="schedule-controls" aria-label="<?= te('lineSchedule.controlsLabel') ?>">
                 <div class="service-switch" role="group" aria-label="<?= te('lineSchedule.serviceLabel') ?>">
@@ -38,5 +42,17 @@
             </div>
             <div id="feed-meta" class="schedule-feed"></div>
         </main>
+        <?php endif ?>
+        <script>
+        document.querySelector('.mode-tabs a:not([aria-current])').addEventListener('click', event => {
+            const url = new URL(event.currentTarget.href);
+            const line = document.getElementById('line-input').value;
+            if (line && !document.querySelector('[data-service="navigation"][aria-pressed="true"]')) {
+                url.searchParams.set('line', line);
+                url.searchParams.set('service', 'automobilistico');
+            }
+            event.currentTarget.href = url;
+        });
+        </script>
     </body>
 </html>

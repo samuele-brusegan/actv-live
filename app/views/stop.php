@@ -59,6 +59,8 @@ if ($stopGeo && $stopName !== '') {
         <script>
             // Risolti dal server: servono a stop.js quando la pagina è aperta
             // tramite l'URL SEO-friendly /fermata/{slug} (senza query string).
+            <?php require_once BASE_PATH . '/app/services/PushAlerts.php'; ?>
+            window.ACTV_STOP_SERVICE = <?= json_encode(isset(PushAlerts::pierNames()[explode('-', $stopIdParam)[0]]) ? 'navigation' : 'automobilistico') ?>;
             window.ACTV_STOP_ID = <?= json_encode($stopIdParam) ?>;
             window.ACTV_STOP_NAME = <?= json_encode($stopName) ?>;
         </script>
@@ -75,24 +77,24 @@ if ($stopGeo && $stopName !== '') {
 
         <!-- Header -->
         <div class="header-green">
-            <div style="height: 20px;">
-                <a href="javascript:history.back()" style="color: white; text-decoration: none; font-size: 24px;" aria-label="<?= te('ui.back') ?>">
+            <div class="header-bar">
+                <a href="javascript:history.back()" class="back-button" aria-label="<?= te('ui.back') ?>">
                     <?= getIcon('arrow_back', 24) ?>
                 </a>
+                <div class="header-actions">
+                    <button class="favorite-button" id="favorite-btn" onclick="toggleFavorite()" title="<?= te('stop.fav') ?>" aria-label="<?= te('stop.fav') ?>">
+                        <?= getIcon('star', 24) ?>
+                    </button>
+                    <button class="notify-button" id="notify-btn" aria-controls="notification-panel" onclick="toggleStopNotifications()" title="<?= te('stop.notify') ?>" aria-label="<?= te('stop.notify') ?>">
+                        <?= getIcon('notifications', 24) ?>
+                    </button>
+                    <button class="share-button" id="share-btn" onclick="shareWidget()" title="<?= te('stop.share') ?>" aria-label="<?= te('stop.share') ?>">
+                        <?= getIcon('share', 24) ?>
+                    </button>
+                </div>
             </div>
             <h1 class="header-title" id="station-name"><?= $stopName !== '' ? htmlspecialchars($stopName) : te('stop.loading') ?></h1>
             <div class="header-subtitle" id="station-id"></div>
-            <div class="header-actions">
-                <button class="favorite-button" id="favorite-btn" onclick="toggleFavorite()" title="<?= te('stop.fav') ?>" aria-label="<?= te('stop.fav') ?>">
-                    <?= getIcon('star', 24) ?>
-                </button>
-                <button class="notify-button" id="notify-btn" onclick="toggleStopNotifications()" title="<?= te('stop.notify') ?>" aria-label="<?= te('stop.notify') ?>">
-                    <?= getIcon('notifications', 24) ?>
-                </button>
-                <button class="share-button" id="share-btn" onclick="shareWidget()" title="<?= te('stop.share') ?>" aria-label="<?= te('stop.share') ?>">
-                    <?= getIcon('share', 24) ?>
-                </button>
-            </div>
         </div>
         
 
@@ -100,11 +102,11 @@ if ($stopGeo && $stopName !== '') {
         <div id="notification-panel" class="notification-panel" style="display: none;">
             <div class="notif-panel-header">
                 <span><?= te('stop.notifTitle') ?></span>
-                <button class="notif-panel-close" onclick="closeNotificationPanel()">&times;</button>
+                <button class="notif-panel-close" aria-label="<?= te('js.dialog.close') ?>" onclick="closeNotificationPanel()">&times;</button>
             </div>
             <div class="notif-panel-body">
                 <div class="notif-setting">
-                    <label for="delay-threshold"><?= te('stop.notifThreshold') ?></label>
+                    <span><?= te('stop.notifThreshold') ?></span>
                     <div class="threshold-selector">
                         <button class="threshold-btn" onclick="setThreshold(3)">3 min</button>
                         <button class="threshold-btn" onclick="setThreshold(5)">5 min</button>
@@ -112,6 +114,9 @@ if ($stopGeo && $stopName !== '') {
                         <button class="threshold-btn" onclick="setThreshold(15)">15 min</button>
                     </div>
                 </div>
+                <button class="notif-disable" type="button" onclick="disableStopNotifications()"><?= te('stop.disable') ?></button>
+                <div id="push-status" role="status" class="small"></div>
+                <a id="stop-alert-settings" href="/profile"><?= te('alerts.settings') ?></a>
                 <p class="notif-info"><?= te('stop.notifInfo') ?></p>
             </div>
         </div>

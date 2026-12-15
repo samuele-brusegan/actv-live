@@ -1,151 +1,182 @@
-/**
- * Logica principale della Home Page.
- * Gestisce i preferiti, la mappa delle fermate vicine e gli avvisi di servizio.
- */
-
-/**
- * Gestione UI Preferiti
- */
-
-function renderFavorites() {
-    const favorites = JSON.parse(localStorage.getItem('favorite_stops') || '[]');
-    const section = document.getElementById('favorites-section');
-    const list = document.getElementById('favorites-list');
-    const hr = document.getElementById('hr_favorites');
-
-    if (!section || !list) return;
-
-    if (favorites.length === 0) {
-        section.style.display = 'none';
-        if (hr) hr.style.display = 'none';
-        return;
-    }
-
-    section.style.display = 'block';
-    if (hr) hr.style.display = 'block';
-
-    list.innerHTML = favorites.map(stop => createFavoriteCardHTML(stop)).join('');
+/** Shared stop catalog for the home search, favourites and nearby map. */
+function homeStoredStops(key) {
+    try {
+        const items = JSON.parse(localStorage.getItem(key));
+        return Array.isArray(items) ? items.filter(s => s?.name && s.type !== 'address') : [];
+    } catch { return []; }
 }
 
-function createFavoriteCardHTML(stop) {
-    const ids = stop.ids || [stop.id];
-    const encodedName = encodeURIComponent(stop.name);
-    const idBadges = ids.map(id =>
-        `<div class="id-badge-small">${id}</div>`
-    ).join('');
-
-    return `
-        <a href="${typeof actvStopUrl === 'function' ? actvStopUrl(stop.name) : `/aut/stops/stop?id=${ids.join('-')}&name=${encodedName}`}" class="stop-card">
-            <div class="d-flex align-items-center w-100">
-                <div class="id-badges-container">
-                    ${idBadges}
-                </div>
-                <div class="stop-info ms-3">
-                    <span class="stop-name d-block">${stop.name}</span>
-                    <span class="stop-desc">★ Preferita</span>
-                </div>
-            </div>
-            <div class="chevron">›</div>
-        </a>
-    `;
+function homeEscape(value) {
+    return String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-/**
- * Gestione Mappa e Geolocalizzazione
- */
+function homeStopRow(stop, favorite = false) {
+    const ids = stop.ids?.length ? stop.ids : [stop.id];
+    const url = typeof actvStopUrl === 'function' ? actvStopUrl(stop.name) :
+        '/aut/stops/stop?id=' + encodeURIComponent(ids.join('-')) + '&name=' + encodeURIComponent(stop.name);
+    const water = stop.service === 'navigation';
+    const icon = water
+        ? '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12V6h14v6M9 6V3h6v3M2 14l10-4 10 4-3 5M2 14l3 5M2 21q2-2 5 0t5 0 5 0"/></svg>'
+        : '<span class="transit-bus" aria-hidden="true"></span>';
+    const lines = Array.isArray(stop.lines) ? stop.lines.map(l => l.alias || l) : [];
+    const detail = lines.length ? lines.slice(0,4).join(' · ') + (lines.length > 4 ? ' +' + (lines.length-4) : '') : ids.join(' · ');
+    const distance = stop.distance == null ? '' : stop.distance < 1 ? Math.round(stop.distance*1000) + ' m' : stop.distance.toFixed(1) + ' km';
+    const kind = water ? actvT('alerts.water','Vaporetto') : 'Bus';
+    return '<a class="stop-card home-stop" href="' + url + '">' +
+        '<span class="stop-symbol' + (water ? ' water' : '') + '">' + icon + '</span>' +
+        '<span class="home-stop-copy"><strong>' + homeEscape(stop.name) + '</strong><small>' +
+        (favorite ? '<span class="visually-hidden">' + actvT('home.preferred','★ Preferita') + '</span>' : '') +
+        (!water && lines.length ? '<span class="visually-hidden">Bus </span>' + stopLineTags(stop,4)
+            : kind + ' · ' + homeEscape(detail)) + '</small></span>' +
+        '<span class="home-distance">' + distance + '</span><span class="home-arrow" aria-hidden="true">›</span></a>';
+}
+
+function createFavoriteCardHTML(stop) { return homeStopRow(stop,true); }
+
+function renderFavorites(stations = []) {
+    const favorites = homeStoredStops('favorite_stops');
+    document.getElementById('favorites-section').hidden = !favorites.length;
+    const catalog = new Map(stations.map(s => [s.name,s]));
+    document.getElementById('favorites-list').innerHTML = favorites.map(s => createFavoriteCardHTML(catalog.get(s.name) || s)).join('');
+}
+
+function homeSearchKey(value) {
+    return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+        .replace(/\bp\.le\b/g,'piazzale').replace(/\bf\.te\b/g,'fondamente')
+        .replace(/["'.’]/g,'').trim().replace(/\s+/g,' ');
+}
+
+function homeSearch(stations, input) {
+    const query = homeSearchKey(input);
+    if (!query) return [];
+    const terms = query.split(' ');
+    return stations.filter(s => s.ids.includes(query) || terms.every(term => s.search.includes(term)))
+        .sort((a,b) => Number(b.ids.includes(query))-Number(a.ids.includes(query)) ||
+            Number(b.search.startsWith(query))-Number(a.search.startsWith(query)) || a.name.localeCompare(b.name,'it'));
+}
+
+function setupHomeSearch(catalog) {
+    const input = document.getElementById('home-query');
+    const results = document.getElementById('home-results');
+    const matches = document.getElementById('home-matches');
+    const dashboard = document.getElementById('home-dashboard');
+    const more = document.getElementById('all-results');
+    input.oninput = async () => {
+        const query = input.value.trim();
+        results.hidden = !query;
+        dashboard.hidden = !!query;
+        if (!query) return;
+        more.href = '/stopList?q=' + encodeURIComponent(query);
+        const stations = await catalog;
+        if (input.value.trim() !== query) return;
+        const found = homeSearch(stations,query);
+        results.querySelector('h2').textContent = actvT(!stations.length ? 'home.noStops' : found.length ? 'home.results' : 'home.noMatches');
+        matches.innerHTML = found.slice(0,8).map(s => homeStopRow(s)).join('');
+    };
+    document.getElementById('home-clear').onclick = () => { input.value = ''; input.oninput(); input.focus(); };
+    input.form.onsubmit = event => {
+        if (input.value.trim() && matches.firstElementChild) {
+            event.preventDefault();
+            matches.firstElementChild.click();
+        }
+    };
+}
 
 async function initHomeMap() {
+    const catalog = fetchAllStations();
+    setupHomeSearch(catalog);
     renderFavorites();
-
-    const map = L.map('map', {
-        attributionControl: true,
-        fullscreenControl: { pseudoFullscreen: true }
-    }).setView([45.4384, 12.3359], 12);
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(map);
-
-    const stations = await fetchAllStations();
-    let userMarker = null;
-
-    // Stili icone mappa
-    const stopStyle = { color: '#0078A8', fillColor: '#0078A8', fillOpacity: 0.3, radius: 3, weight: 1 };
-    const nearStopStyle = { color: '#E60000', fillColor: '#E60000', fillOpacity: 0.7, radius: 4, weight: 1 };
-
-    // Disegna tutte le stazioni
-    stations.forEach(s => {
-        s.marker = L.circleMarker([s.lat, s.lng], stopStyle)
-            .bindPopup(createPopupContent(s))
-            .addTo(map);
-    });
-
-    // Adatta il raggio dei pallini al livello di zoom (più grandi in zoom-in)
-    const updateMarkerRadii = () => {
-        const r = radiusForZoom(map.getZoom());
+    const toggle = document.getElementById('home-map-toggle');
+    toggle.disabled = true;
+    const panel = document.getElementById('map-container');
+    const status = document.getElementById('status');
+    const list = document.getElementById('nearby-list');
+    const stations = await catalog;
+    renderFavorites(stations);
+    window.addEventListener('pageshow',() => renderFavorites(stations));
+    if (!stations.length) {
+        status.textContent = actvT('home.noStops');
+        toggle.hidden = true;
+        return;
+    }
+    let map, position, nearby = [];
+    function center() {
+        if (!map || !position) return;
+        const bounds = L.latLngBounds([position]);
+        nearby.forEach(s => {
+            bounds.extend([s.lat,s.lng]);
+            s.marker.setStyle({color:'#00754a',fillOpacity:1,radius:7}).setPopupContent(createPopupContent(s,true));
+        });
+        L.circleMarker(position,{radius:8,color:'white',fillColor:'#1161cb',fillOpacity:1})
+            .bindPopup(actvT('js.home.myPos')).addTo(map);
+        map.fitBounds(bounds,{padding:[35,35],maxZoom:17});
+    }
+    toggle.disabled = false;
+    toggle.hidden = typeof L === 'undefined';
+    toggle.onclick = () => {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute('aria-expanded',String(!panel.hidden));
+        toggle.querySelector('span').textContent = actvT(panel.hidden ? 'home.map' : 'home.closeMap');
+        if (panel.hidden) return;
+        if (map) return map.invalidateSize();
+        map = L.map('map',{fullscreenControl:{pseudoFullscreen:true}}).setView([45.4384,12.3359],12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+            attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(map);
         stations.forEach(s => {
-            if (s.marker) s.marker.setRadius((s.marker._isNear ? 1 : 0) + r);
+            s.marker = L.circleMarker([s.lat,s.lng],{color:'#0078A8',fillOpacity:.45,radius:3,weight:1})
+                .bindPopup(createPopupContent(s)).addTo(map);
         });
+        map.on('zoomend',() => stations.forEach(s => s.marker.setRadius(radiusForZoom(map.getZoom()) + (nearby.includes(s) ? 2 : 0))));
+        center();
     };
-    map.on('zoomend', updateMarkerRadii);
-    updateMarkerRadii();
-
-    // Localizzazione utente
-    map.locate({ setView: true, maxZoom: 15 });
-
-    map.on('locationfound', (e) => {
-        if (userMarker) map.removeLayer(userMarker);
-
-        userMarker = L.circleMarker(e.latlng, {
-            color: '#009E61', fillColor: '#009E61', fillOpacity: 0.9, radius: 8
-        }).addTo(map).bindPopup(actvT('js.home.myPos','La tua posizione')).openPopup();
-
-        // Trova le 3 più vicine
-        const near = stations.map(s => ({
-            ...s,
-            distance: calculateDistance(e.latlng.lat, e.latlng.lng, s.lat, s.lng)
-        })).sort((a, b) => a.distance - b.distance).slice(0, 3);
-
-        updateNearbyUI(near, map, e.latlng);
-
-        // Evidenzia sulla mappa
-        near.forEach(s => {
-            s.marker._isNear = true;
-            s.marker.setStyle(nearStopStyle).setPopupContent(createPopupContent(s, true));
-        });
-        updateMarkerRadii();
-
-        // Mostra banner successo temporaneo
-        showStatusBanner(actvT('js.home.posFound','Posizione trovata. Ecco le stazioni più vicine.'));
-    });
-
-    map.on('locationerror', (e) => console.warn(actvT('js.home.geoErr','Errore localizzazione:'), e.message));
+    function unavailable() {
+        const recent = homeStoredStops('recent_stops').slice(0,3);
+        const hubs = ['P.le Roma "F"','MESTRE CENTRO B2','Rialto "A"'].map(name => stations.find(s => s.name === name)).filter(Boolean);
+        const rows = recent.length ? recent.map(s => stations.find(item => item.name === s.name) || s) : hubs;
+        document.querySelector('#nearby-section h2').textContent = actvT(recent.length ? 'home.recent' : 'home.hubs');
+        status.textContent = actvT('home.noGps');
+        list.innerHTML = rows.map(s => homeStopRow(s)).join('');
+    }
+    if (!navigator.geolocation) return unavailable();
+    navigator.geolocation.getCurrentPosition(({coords}) => {
+        position = [coords.latitude,coords.longitude];
+        stations.forEach(s => { s.distance = calculateDistance(...position,s.lat,s.lng); });
+        nearby = [...stations].sort((a,b) => a.distance-b.distance).slice(0,3);
+        status.hidden = true;
+        list.innerHTML = nearby.map(s => homeStopRow(s)).join('');
+        center();
+    },unavailable,{timeout:8000,maximumAge:60000});
 }
 
-/** Carica l'elenco fermate dal backend ACTV */
+// Stessa anagrafica GTFS della ricerca, comprese le fermate di navigazione.
 async function fetchAllStations() {
     try {
-        const response = await fetch('https://oraritemporeale.actv.it/aut/backend/page/stops');
+        const response = await fetch('/api/stops?lines=1');
         if (!response.ok) return [];
         const data = await response.json();
         // Unisci le fermate con lo stesso nome (es. le due direzioni di
         // "Zelarino Chiesa"): una sola voce con tutti gli id concatenati.
         const byName = new Map();
         (data || []).forEach(s => {
-            const name = String(s.description || '').replace(/\[\d+\]/g, '').trim();
+            const name = String(s.stop_name || '').replace(/\[\d+\]/g, '').trim();
             const key = name.toLocaleLowerCase('it-IT').replace(/\s+/g, ' ');
-            const ids = String(s.name || '').split('-web-aut')[0].split('-').filter(Boolean);
+            const lat = Number(s.stop_lat), lng = Number(s.stop_lon);
+            if (!name || !lat || !lng || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+            const ids = String(s.data_url || s.stop_id || '').split('-web-aut')[0].split('-').filter(Boolean);
             const existing = byName.get(key);
             if (existing) {
+                Object.assign(existing.lineTags,s.lineTags);
+                (s.lines || []).forEach(line => existing.lines.add(line));
                 ids.forEach(id => { if (!existing.ids.includes(id)) existing.ids.push(id); });
             } else {
-                byName.set(key, { name, ids, lat: s.latitude, lng: s.longitude });
+                byName.set(key, { name, ids, lat, lng, service:s.service, lineTags:{...s.lineTags}, lines:new Set(s.lines || []) });
             }
         });
         return Array.from(byName.values()).map(s => ({
             id: s.ids.join('-') + '-web-aut',
             ids: s.ids,
-            name: s.name,
+            name: s.name, service:s.service, lineTags:s.lineTags, lines:[...s.lines], search:homeSearchKey(s.name),
             lat: s.lat,
             lng: s.lng
         }));
@@ -154,45 +185,10 @@ async function fetchAllStations() {
     }
 }
 
-/** Aggiorna la lista testuale delle fermate vicine */
-function updateNearbyUI(near, map, userPos) {
-    const list = document.getElementById('nearby-list');
-    const section = document.getElementById('nearby-section');
-    const hr = document.getElementById('hr_nearby');
-
-    if (!list || near.length === 0) return;
-
-    section.style.display = 'block';
-    if (hr) hr.style.display = 'block';
-
-    list.innerHTML = near.map(stop => {
-        const ids = stop.ids || stop.id.split('-web-aut')[0].split('-');
-        const idBadges = ids.map(id => `<div class="id-badge-small">${id}</div>`).join('');
-
-        return `
-            <a href="${typeof actvStopUrl === 'function' ? actvStopUrl(stop.name) : `/aut/stops/stop?id=${ids.join('-')}&name=${encodeURIComponent(stop.name)}`}" class="stop-card">
-                <div class="d-flex align-items-center w-100">
-                    <div class="id-badges-container">${idBadges}</div>
-                    <div class="stop-info ms-3">
-                        <span class="stop-name d-block">${stop.name}</span>
-                        <span class="stop-desc">${stop.distance.toFixed(2)} km</span>
-                    </div>
-                </div>
-                <div class="chevron">›</div>
-            </a>
-        `;
-    }).join('');
-
-    // Adatta mappa per mostrare utente e fermate vicine
-    const bounds = L.latLngBounds([userPos]);
-    near.forEach(s => bounds.extend([s.lat, s.lng]));
-    map.fitBounds(bounds, { padding: [40, 40] });
-}
-
 function createPopupContent(station, includeDist = false) {
     const cleanId = station.id.split('-web-aut')[0];
     return `
-        <b>Stazione:</b> ${station.name}<br>
+        <b>Stazione:</b> ${homeEscape(station.name)}<br>
         ${includeDist ? `Distanza: ${station.distance.toFixed(2)} km<br>` : ''}
         <a href="${typeof actvStopUrl === 'function' ? actvStopUrl(station.name) : `/aut/stops/stop?id=${cleanId}&name=${encodeURIComponent(station.name)}`}">Vedi passaggi</a>
     `;
@@ -210,15 +206,6 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
     const dLon = (lon2 - lon1) * Math.PI / 180;
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function showStatusBanner(text) {
-    const el = document.getElementById('status');
-    if (!el) return;
-    el.className = "alert alert-success d-flex align-items-center animate__animated animate__fadeIn m-3";
-    el.innerHTML = `<div>${text}</div>`;
-    setTimeout(() => el.classList.replace('animate__fadeIn', 'animate__fadeOut'), 3000);
-    setTimeout(() => el.style.display = 'none', 3500);
 }
 
 /**
@@ -348,28 +335,12 @@ function renderJourneyResume() {
     resume.addEventListener('click', () => {
         const now = new Date();
         now.setMinutes(Math.ceil(now.getMinutes() / 5) * 5, 0, 0);
-        localStorage.setItem('route_departure_date', now.toISOString().split('T')[0]);
+        localStorage.setItem('route_departure_date', [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-'));
         localStorage.setItem('route_departure_time', now.toTimeString().slice(0, 5));
     }, { once: true });
     section.classList.add('is-visible');
 }
 
-function setupLicenseShortcut() {
-    const license = document.getElementById('footer-licence');
-    if (!license) return;
-
-    let clicks = 0;
-    let resetTimer = null;
-    license.addEventListener('click', () => {
-        clicks += 1;
-        clearTimeout(resetTimer);
-        resetTimer = setTimeout(() => { clicks = 0; }, 1500);
-
-        if (clicks === 7) {
-            window.location.assign('/route');
-        }
-    });
-}
 
 /** Pannello di benvenuto mostrato solo al primo avvio */
 function showHomeTutorialIfFirstRun() {
@@ -390,15 +361,15 @@ function dismissHomeTutorial() {
 }
 
 // Inizializzazione Completa
-window.onload = () => {
+window.addEventListener('DOMContentLoaded', () => {
     renderJourneyResume();
-    setupLicenseShortcut();
+
     showHomeTutorialIfFirstRun();
     initHomeMap();
     checkImportantNotices();
-};
+});
 
 // Export per Jest
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { calculateDistance, createFavoriteCardHTML, createPopupContent, showStatusBanner, radiusForZoom };
+    module.exports = { homeSearch, homeSearchKey, calculateDistance, createFavoriteCardHTML, createPopupContent, radiusForZoom };
 }

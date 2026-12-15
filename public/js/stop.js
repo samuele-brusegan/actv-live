@@ -580,7 +580,7 @@ async function loadPassages() {
 
     // Errore di rete reale (real-time null) e nessun dato previsto
     if (realtime === null && (!scheduled || scheduled.length === 0) && navigationPassages.length === 0) {
-        listContainer.innerHTML = "<p class='text-center text-danger'>${actvT('js.stop.errData','Errore nel caricamento dei dati.')}</p>";
+        listContainer.innerHTML = `<p class='text-center text-danger'>${actvT('js.stop.errData','Errore nel caricamento dei dati.')}</p>`;
         return;
     }
 
@@ -1001,40 +1001,30 @@ function updateFilter() {
  * Notifiche Ritardi per questa fermata
  */
 
-function toggleStopNotifications() {
-    if (typeof isStopMonitored === 'undefined') return;
-
-    const monitored = isStopMonitored(stationId);
+async function toggleStopNotifications() {
+    if (!stationId || typeof enableNotifications === 'undefined') return;
     const panel = document.getElementById('notification-panel');
-
-    if (monitored) {
-        removeMonitoredStop(stationId);
-        if (panel) panel.style.display = 'none';
-        updateNotifyButton();
-    } else {
-        if (panel) panel.style.display = 'block';
-        enableStopNotifications();
-    }
-}
-
-async function enableStopNotifications() {
-    if (typeof toggleNotifications === 'undefined') return;
-
-    const enabled = await toggleNotifications();
-    if (!enabled && !areNotificationsEnabled()) {
-        const panel = document.getElementById('notification-panel');
-        if (panel) panel.style.display = 'none';
-        return;
-    }
-
-    addMonitoredStop(stationId, stationName || `${actvT('js.stop.stop','Fermata')} ${stationId}`);
+    if (!panel) return;
+    if (panel.style.display === 'block') return closeNotificationPanel();
+    if (!await enableNotifications()) return;
+    addMonitoredStop(stationId, stationName || `${actvT('js.stop.stop','Fermata')} ${stationId}`, window.ACTV_STOP_SERVICE);
+    const settings = document.getElementById('stop-alert-settings');
+    if (settings) settings.href = '/profile?alertStop=' + encodeURIComponent(stationId);
+    panel.style.display = 'block';
     updateNotifyButton();
     updateThresholdButtons();
+}
+
+function disableStopNotifications() {
+    removeMonitoredStop(stationId);
+    closeNotificationPanel();
+    updateNotifyButton();
 }
 
 function closeNotificationPanel() {
     const panel = document.getElementById('notification-panel');
     if (panel) panel.style.display = 'none';
+    document.getElementById('notify-btn')?.setAttribute('aria-expanded', 'false');
 }
 
 function setThreshold(minutes) {
@@ -1050,7 +1040,9 @@ function updateNotifyButton() {
 
     const monitored = typeof isStopMonitored !== 'undefined' && isStopMonitored(stationId);
     btn.classList.toggle('notify-active', monitored);
-    btn.title = monitored ? actvT('js.notifOff','Disattiva notifiche') : actvT('js.notifOn','Attiva notifiche ritardi');
+    btn.setAttribute('aria-expanded', String(document.getElementById('notification-panel')?.style.display === 'block'));
+    btn.title = monitored ? actvT('js.notif.manage','Gestisci notifiche') : actvT('js.notifOn','Attiva notifiche ritardi');
+    btn.setAttribute('aria-label', btn.title);
 }
 
 function updateThresholdButtons() {
@@ -1058,6 +1050,7 @@ function updateThresholdButtons() {
     document.querySelectorAll('.threshold-btn').forEach(btn => {
         const val = parseInt(btn.textContent, 10);
         btn.classList.toggle('active', val === current);
+        btn.setAttribute('aria-pressed', String(val === current));
     });
 }
 

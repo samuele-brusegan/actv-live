@@ -8,7 +8,7 @@ class CookieNotice {
             cookieName: 'cookie_consent_accepted',
             title: 'Cookie & Privacy',
             message: actvT('js.cookie.text','Utilizziamo i cookie per migliorare la tua esperienza e analizzare il traffico via Google Analytics.'),
-            acceptLabel: 'Accetta',
+            acceptLabel: actvT('js.cookie.accept','Accetta'),
             moreLabel: actvT('js.cookie.more','Scopri di più'),
             moreUrl: '/privacy', // Default privacy path
         }, options);

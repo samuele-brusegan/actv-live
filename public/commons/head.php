@@ -48,10 +48,9 @@ $seoLocaleAlt = I18n::lang() === 'en' ? 'it_IT' : 'en_US';
 	<script type="application/ld+json"><?= json_encode($SEO['jsonld'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
 <?php endif; ?>
 	<script>window.ACTV_LANG = <?= json_encode(I18n::lang()) ?>;</script>
-	<script src="/js/i18n-dict.js"></script>
+	<script src="/js/i18n-dict.js?lang=<?= I18n::lang() ?>"></script>
 	<script src="/js/i18n.js"></script>
 	<script src="/js/slug.js"></script>
-	<script src="/js/lang-switcher.js" defer></script>
 
 	<!-- Google tag (gtag.js) — caricato solo dopo consenso cookie -->
 	<script>
@@ -80,7 +79,7 @@ $seoLocaleAlt = I18n::lang() === 'en' ? 'it_IT' : 'en_US';
 	<?php require_once BASE_PATH . '/app/views/common/icons.php'; ?>
 	<link rel="stylesheet" href="<?=URL_PATH?>/css/structure/structure-style.css">
 	<link rel="stylesheet" href="<?=URL_PATH?>/css/style.css">
-	<link rel="stylesheet" href="<?=URL_PATH?>/css/app-shell.css">
+	<link rel="stylesheet" href="<?=URL_PATH?>/css/app-shell.css?v=6">
 	<link rel="stylesheet" href="<?=URL_PATH?>/css/tour.css">
 
 	<!--PWA-->

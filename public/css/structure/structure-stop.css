@@ -1,9 +1,5 @@
 /* Structural Styles - Stop Page */
 
-.header-green {
-    position: relative;
-}
-
 .passage-card {
     padding: var(--spacing-sm);
     margin: var(--spacing-xs) 0;

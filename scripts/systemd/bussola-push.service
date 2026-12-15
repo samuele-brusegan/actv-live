@@ -1,0 +1,7 @@
+[Unit]
+Description=Controlla i passaggi ACTV per le notifiche di Bussolà
+
+[Service]
+Type=oneshot
+ExecStart=%h/docker/containers/webserver/sites/actv-live/scripts/systemd/run-push.sh
+TimeoutStartSec=110

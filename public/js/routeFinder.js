@@ -23,31 +23,43 @@ let timeModalTarget = 'departure';
  * Gestione Modali (Data e Ora)
  */
 
+let originalDate;
+let originalTime;
+
 function openDateModal() {
+    originalDate = new Date(searchState.selectedDate);
     document.getElementById('date-modal').style.display = 'flex';
     renderCalendar();
 }
 
 function closeDateModal() {
+    if (originalDate) searchState.selectedDate = originalDate;
+    originalDate = null;
     document.getElementById('date-modal').style.display = 'none';
 }
 
 function confirmDate() {
+    originalDate = null;
     updateDisplayDateTime();
     closeDateModal();
 }
 
 function openTimeModal(target = 'departure') {
     timeModalTarget = target;
+    const { selectedHour, selectedMinute, returnHour, returnMinute } = searchState;
+    originalTime = { selectedHour, selectedMinute, returnHour, returnMinute };
     document.getElementById('time-modal').style.display = 'flex';
     renderTimePicker();
 }
 
 function closeTimeModal() {
+    if (originalTime) Object.assign(searchState, originalTime);
+    originalTime = null;
     document.getElementById('time-modal').style.display = 'none';
 }
 
 function confirmTime() {
+    originalTime = null;
     // Salva il valore attualmente centrato nelle ruote (utile se l'utente
     // conferma prima che lo scroll si sia stabilizzato)
     commitWheelValue(document.getElementById('hour-wheel'));
@@ -105,7 +117,8 @@ function renderCalendar() {
 
     // Giorni del mese
     for (let d = 1; d <= daysInMonth; d++) {
-        const dayEl = document.createElement('div');
+        const dayEl = document.createElement('button');
+        dayEl.type = 'button';
         dayEl.className = 'calendar-day';
         dayEl.textContent = d;
 
@@ -123,7 +136,10 @@ function renderCalendar() {
 }
 
 function changeMonth(delta) {
-    searchState.selectedDate.setMonth(searchState.selectedDate.getMonth() + delta);
+    const date = searchState.selectedDate;
+    const day = date.getDate();
+    date.setMonth(date.getMonth() + delta, 1);
+    date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
     renderCalendar();
 }
 
@@ -231,7 +247,7 @@ function scrollToSelectedTime() {
         }
         if (mWheel) {
             const vc = parseInt(mWheel.dataset.valuesCount, 10) || 12;
-            mWheel.scrollTop = (WHEEL_MIDDLE * vc + (minute / 5)) * ITEM_HEIGHT;
+            mWheel.scrollTop = (WHEEL_MIDDLE * vc + (Math.floor(minute / 5))) * ITEM_HEIGHT;
             updateActiveItem(mWheel);
         }
     }, 50);
@@ -333,6 +349,7 @@ function updateUI() {
 function updateOptimizeUI() {
     document.querySelectorAll('.optimize-pill').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.value === searchState.optimize);
+        btn.setAttribute('aria-pressed', String(btn.dataset.value === searchState.optimize));
     });
 }
 
@@ -353,13 +370,29 @@ function persistState() {
 }
 
 /** Avvia la ricerca percorsi */
+function leaveNow() {
+    const now = new Date();
+    searchState.selectedDate = now;
+    searchState.selectedHour = now.getHours();
+    searchState.selectedMinute = now.getMinutes();
+    updateDisplayDateTime();
+}
+
 function searchRoutes() {
     if (!searchState.origin || !searchState.destination) {
-        if (window.actvAlert) actvAlert(actvT('js.rf.missing','Inserisci sia la partenza che la destinazione.'), actvT('js.rf.incomplete','Percorso incompleto'));
+        selectStation(searchState.origin ? 'destination' : 'origin');
+        return;
+    }
+    if (searchState.origin.id != null && String(searchState.origin.id) === String(searchState.destination.id)) {
+        const message = actvT('js.rf.same', 'Scegli una destinazione diversa dalla partenza.');
+        if (window.actvAlert) actvAlert(message);
+        else alert(message);
         return;
     }
 
-    const dateStr = searchState.selectedDate.toISOString().split('T')[0];
+    const date = searchState.selectedDate;
+    const dateStr = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+        .map(n => String(n).padStart(2, '0')).join('-');
     const timeStr = `${searchState.selectedHour.toString().padStart(2, '0')}:${searchState.selectedMinute.toString().padStart(2, '0')}`;
 
     localStorage.setItem('route_departure_date', dateStr);
@@ -404,18 +437,13 @@ async function toggleRouteNotify(r, btn) {
 
     if (typeof isStopMonitored !== 'undefined' && isStopMonitored(r.origin.id)) {
         removeMonitoredStop(r.origin.id);
-        btn.classList.remove('active');
+        renderFavoriteRoutes();
         return;
     }
 
-    if (typeof areNotificationsEnabled !== 'undefined' && !areNotificationsEnabled()) {
-        if (typeof toggleNotifications !== 'undefined') {
-            const ok = await toggleNotifications();
-            if (!ok) return; // permesso negato
-        }
-    }
-    addMonitoredStop(r.origin.id, r.origin.name);
-    btn.classList.add('active');
+    if (!await enableNotifications()) return;
+    addMonitoredStop(r.origin.id, r.origin.name, r.origin.service);
+    renderFavoriteRoutes();
 }
 
 function renderFavoriteRoutes() {
@@ -444,10 +472,11 @@ function renderFavoriteRoutes() {
                 ${lineBadge}
                 <span class="fav-route-text">${escapeHtml(r.origin && r.origin.name)} \u2192 ${escapeHtml(r.destination && r.destination.name)}</span>
             </button>
-            <button class="fav-route-bell ${monitored ? 'active' : ''}" type="button" title="${actvT('js.rf.notify','Avvisami quando passa il bus')}">\u{1F514}</button>
+            <button aria-pressed="${monitored}" class="fav-route-bell ${monitored ? 'active' : ''}" type="button" title="${actvT('js.rf.notify','Avvisami quando passa il bus')}">\u{1F514}</button>
             <button class="fav-route-del" type="button" title="${actvT('js.rf.remove','Rimuovi tragitto')}">\u00D7</button>
         `;
         row.querySelector('.fav-route-main').addEventListener('click', () => loadFavoriteRoute(r));
+        row.querySelector('.fav-route-bell').hidden = !/^\d+(-\d+)*$/.test(r.origin?.id);
         row.querySelector('.fav-route-bell').addEventListener('click', (e) => { e.stopPropagation(); toggleRouteNotify(r, e.currentTarget); });
         row.querySelector('.fav-route-del').addEventListener('click', (e) => {
             e.stopPropagation();
@@ -500,6 +529,8 @@ window.addEventListener('DOMContentLoaded', () => {
     updateUI();
     updateDisplayDateTime();
     updateOptimizeUI();
+    const options = document.querySelector('.journey-options');
+    if (options) options.open = searchState.returnTrip || searchState.optimize !== 'time';
     renderFavoriteRoutes();
 
     // Sincronizza UI del toggle ritorno
@@ -530,6 +561,7 @@ window.addEventListener('DOMContentLoaded', () => {
             updateActiveItem(wheel);
             clearTimeout(settleTimer);
             settleTimer = setTimeout(() => {
+                if (!originalTime) return;
                 commitWheelValue(wheel);
                 recenterWheel(wheel);
             }, 120);

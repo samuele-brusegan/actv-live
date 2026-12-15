@@ -988,11 +988,83 @@ class RoutePlanner {
             $nearestStop['distance'] = round($minDist); // meters
             $nearestStop['service'] = $nearestStop['service'] ?? $this->service;
             $nearestStop['mode'] = $nearestStop['mode'] ?? ($nearestStop['service'] === 'navigation' ? 'water' : 'bus');
-            // Estimate walking time: 5km/h = 83 m/min 
-            $nearestStop['walking_time'] = ceil($minDist / 83); 
+            // Estimate walking time: 5km/h = 83 m/min
+            $nearestStop['walking_time'] = ceil($minDist / 83);
         }
-        
+
         return $nearestStop;
+    }
+
+    /**
+     * Find the K nearest stops to a set of coordinates, one per station
+     * ( platforms sharing the same name are collapsed to the closest one,
+     * because the planner already expands them via stop siblings).
+     *
+     * Usata per la ricerca per indirizzo: la fermata più vicina non è
+     * sempre la migliore (una fermata un po' più lontana può avere una
+     * linea diretta e far risparmiare un cambio), quindi il planner
+     * valuta più candidati e sceglie l'arrivo più presto.
+     *
+     * @return array List of candidates sorted by distance, each with
+     *               id, name, lat, lon, service, mode, distance (m),
+     *               walking_time (min), walking_seconds.
+     */
+    public function findNearestStops($lat, $lon, $limit = 6, $maxDistance = 1200) {
+        $all = [];
+
+        $collect = function (array $stops, string $defaultService) use (&$all, $lat, $lon) {
+            foreach ($stops as $rawId => $stop) {
+                $stopLat = (float)($stop['lat'] ?? 0);
+                $stopLon = (float)($stop['lon'] ?? 0);
+                if ($stopLat == 0.0 && $stopLon == 0.0) continue;
+                $all[] = [
+                    'id' => (string)($stop['id'] ?? $rawId),
+                    'name' => (string)($stop['name'] ?? $rawId),
+                    'lat' => $stopLat,
+                    'lon' => $stopLon,
+                    'service' => (string)($stop['service'] ?? $defaultService),
+                    'mode' => ($stop['mode'] ?? ((string)($stop['service'] ?? $defaultService) === 'navigation' ? 'water' : 'bus')),
+                    'distance' => $this->calculateGeoDistance($lat, $lon, $stopLat, $stopLon),
+                ];
+            }
+        };
+
+        $collect($this->stops ?? [], $this->service);
+        if ($this->service === 'automobilistico') {
+            $collect($this->getNavigationPlanner()->getStops(), 'navigation');
+        }
+
+        usort($all, fn($a, $b) => $a['distance'] <=> $b['distance']);
+
+        // Greedy: fermate diverse ma omonime e vicine (<500 m) sono le
+        // banchine della stessa stazione — ne tengo solo la più vicina.
+        // La più vicina in assoluto è sempre inclusa, anche oltre il raggio.
+        $result = [];
+        foreach ($all as $i => $stop) {
+            if ($i > 0 && $stop['distance'] > $maxDistance) break;
+            if (count($result) >= $limit) break;
+            $nameKey = $stop['service'] . '|' . $this->normalizeStopName($stop['name']);
+            $duplicate = false;
+            foreach ($result as $accepted) {
+                if ($accepted['_nameKey'] === $nameKey
+                    && $this->calculateGeoDistance($accepted['lat'], $accepted['lon'], $stop['lat'], $stop['lon']) <= 500) {
+                    $duplicate = true;
+                    break;
+                }
+            }
+            if ($duplicate) continue;
+            $stop['_nameKey'] = $nameKey;
+            $stop['distance'] = (int) round($stop['distance']);
+            $stop['walking_time'] = max(1, (int) ceil($stop['distance'] / 83));
+            $stop['walking_seconds'] = $stop['walking_time'] * 60;
+            $stop['walk_seconds'] = $stop['walking_seconds'];
+            $result[] = $stop;
+        }
+
+        foreach ($result as &$stop) unset($stop['_nameKey']);
+        unset($stop);
+
+        return $result;
     }
 
     /**

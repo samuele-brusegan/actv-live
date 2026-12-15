@@ -250,6 +250,12 @@ class ApiController {
             return;
         }
 
+        if (str_starts_with($tripId, 'NAV_')) {
+            require_once BASE_PATH . '/app/services/LineScheduleProvider.php';
+            echo json_encode((new LineScheduleProvider())->tripStops($tripId));
+            return;
+        }
+
         $db = $this->getDb();
 
         $stops = $db->query(
@@ -309,20 +315,41 @@ class ApiController {
     // Moved from Controller::stopsJson and renamed
     function stops() {
         header("Content-Type: application/json");
+        require_once BASE_PATH . '/app/services/ResponseCache.php';
+        // Se il DB e' irraggiungibile di recente, non riproviamo la
+        // connessione (timeout di ~5s) a ogni richiesta: andiamo diretti
+        // alla cache GTFS per qualche minuto.
+        $dbDownFlag = BASE_PATH . '/data/runtime-cache/db-down.flag';
+        $dbRecentlyDown = is_file($dbDownFlag) && filemtime($dbDownFlag) + 600 > time();
         try {
-            $db = $this->getDb();
-            $stops = $db->query("SELECT * FROM stops");
-            $stops = $this->mergeNavigationStops($stops);
+            if ($dbRecentlyDown) throw new RuntimeException('DB flag down');
+            // L'elenco completo e' lento da preparare (join DB + merge con le
+            // fermate di navigazione) e cambia solo all'aggiornamento GTFS:
+            // lo cachiamo assieme alle fermate merging, il filtro ?stop=
+            // resta applicato a ogni richiesta.
+            $stops = ResponseCache::remember('stops:all', 6 * 3600, function () {
+                $db = $this->getDb();
+                return $this->mergeNavigationStops($db->query("SELECT * FROM stops"));
+            });
+            @unlink($dbDownFlag);
             $stops = $this->filterStopsByParam($stops);
             echo json_encode($stops, JSON_INVALID_UTF8_SUBSTITUTE);
         } catch (Throwable $e) {
+            // Segna il DB come irraggiungibile solo al primo fallimento:
+            // le richieste fatte "in flag" non lo rinnovano, cosi' la
+            // finestra di 10 minuti decade da sola e il DB viene
+            // riprovato periodicamente.
+            if (!$dbRecentlyDown) @file_put_contents($dbDownFlag, '1');
             // La cache GTFS è sufficiente per la ricerca fermate e mantiene
             // l'endpoint JSON funzionante anche durante un'interruzione DB.
+            // Cache breve: durante un outage DB non ripagheremmo il timeout
+            // di connessione a ogni richiesta.
             $cacheFile = BASE_PATH . '/data/gtfs/cache/stops.json';
-            $cached = is_file($cacheFile)
-                ? json_decode((string) file_get_contents($cacheFile), true)
-                : null;
-            if (is_array($cached)) {
+            $stops = ResponseCache::remember('stops:all:fallback', 600, function () use ($cacheFile) {
+                $cached = is_file($cacheFile)
+                    ? json_decode((string) file_get_contents($cacheFile), true)
+                    : null;
+                if (!is_array($cached)) return null;
                 $stops = [];
                 foreach ($cached as $stop) {
                     if (!is_array($stop) || !isset($stop['id'], $stop['name'], $stop['lat'], $stop['lon'])) continue;
@@ -333,7 +360,9 @@ class ApiController {
                         'stop_lon' => (float) $stop['lon']
                     ];
                 }
-                $stops = $this->mergeNavigationStops($stops);
+                return $this->mergeNavigationStops($stops);
+            });
+            if (is_array($stops)) {
                 $stops = $this->filterStopsByParam($stops);
                 echo json_encode($stops, JSON_INVALID_UTF8_SUBSTITUTE);
                 return;
@@ -365,6 +394,31 @@ class ApiController {
      * sotto-fermate senza scaricare tutto il dataset.
      */
     private function filterStopsByParam(array $stops): array {
+        if (($_GET['lines'] ?? '') === '1') {
+            $catalog = ResponseCache::remember('stop-line-tags-v1', 3600, static function () {
+                $catalog = [];
+                foreach (['automobilistico'=>'', 'navigation'=>'/navigation'] as $service => $folder) {
+                    $base = BASE_PATH . '/data/gtfs/cache' . $folder;
+                    if (!is_file($base.'/stop_routes_index.json') || !is_file($base.'/routes.json')) continue;
+                    $index = json_decode(file_get_contents($base.'/stop_routes_index.json'), true) ?: [];
+                    $routes = json_decode(file_get_contents($base.'/routes.json'), true) ?: [];
+                    foreach ($index as $id => $routeIds) {
+                        foreach ($routeIds as $route) {
+                            $name = $routes[$route]['short_name'] ?? '';
+                            if ($name === '') continue;
+                            $catalog[$service][$id][$name] = explode('_', $route)[1] ?? '';
+                        }
+                    }
+                }
+                return $catalog;
+            });
+            foreach ($stops as &$stop) {
+                $tags = $catalog[$stop['service'] ?? 'automobilistico'][$stop['stop_id']] ?? [];
+                $stop['lines'] = array_map('strval', array_keys($tags));
+                $stop['lineTags'] = (object)$tags;
+            }
+            unset($stop);
+        }
         $param = trim((string)($_GET['stop'] ?? ''));
         if ($param === '') return $stops;
         $tokens = array_values(array_filter(explode('-', $param), fn($t) => $t !== ''));
@@ -436,118 +490,160 @@ class ApiController {
             if ($origin === '' || $dest === '') throw new InvalidArgumentException('Origine e destinazione sono obbligatorie');
             if ($date === null) throw new InvalidArgumentException('La data deve essere nel formato YYYY-MM-DD');
             $planner = new RoutePlanner();
-            $startWalk = null;
-            $endWalk = null;
-            $planningOrigin = $origin;
-            $planningDest = $dest;
-            $planningTime = $time;
 
-            // Handle Origin Address
+            // Ogni endpoint e' una lista di fermate candidate. Per un indirizzo
+            // sono le fermate raggiungibili a piedi (la piu' vicina non e' sempre
+            // la migliore: una fermata un po' piu' lontana puo' avere una linea
+            // diretta ed evitare un cambio); per una fermata e' la sola scelta.
+            $originIsAddress = false;
+            $destIsAddress = false;
+            $originCoords = null;
+            $destCoords = null;
+            $originCandidates = null;
+            $destCandidates = null;
+            $originName = trim((string)($_GET['from_name'] ?? ''));
+            $destName = trim((string)($_GET['to_name'] ?? ''));
+
             if (strpos($origin, ',') !== false && ($coords = $this->parseLatLon($origin)) !== null) {
-                $nearest = $planner->findNearestStop($coords[0], $coords[1]);
-
-                if ($nearest) {
-                    $planningOrigin = $nearest['id'];
-                    $originService = $nearest['service'] ?? $originService;
-                    $startWalk = [
-                        'type' => 'walking',
-                        'distance' => $nearest['distance'],
-                        'duration' => $nearest['walking_time'],
-                        'from_name' => 'Indirizzo partenza',
-                        'to_name' => $nearest['name'],
-                        'departure_time' => $time,
-                        'arrival_time' => date('H:i:s', strtotime($time) + ($nearest['walking_time'] * 60))
-                    ];
-                    $planningTime = $startWalk['arrival_time'];
-                }
+                $originIsAddress = true;
+                $originCoords = $coords;
+                $originCandidates = $planner->findNearestStops($coords[0], $coords[1]);
+            }
+            if (strpos($dest, ',') !== false && ($coords = $this->parseLatLon($dest)) !== null) {
+                $destIsAddress = true;
+                $destCoords = $coords;
+                $destCandidates = $planner->findNearestStops($coords[0], $coords[1]);
             }
 
-            // Handle Destination Address
-            if (strpos($dest, ',') !== false && ($coords = $this->parseLatLon($dest)) !== null) {
-                $nearest = $planner->findNearestStop($coords[0], $coords[1]);
-
-                if ($nearest) {
-                    $planningDest = $nearest['id'];
-                    $destService = $nearest['service'] ?? $destService;
-                    $endWalk = [
-                        'stop_info' => $nearest
-                    ];
-                }
+            if (!$originIsAddress) {
+                $originCandidates = [[
+                    'id' => $origin, 'service' => $originService, 'walk_seconds' => 0,
+                    'walking_time' => 0, 'distance' => 0, 'name' => '',
+                ]];
+            }
+            if (!$destIsAddress) {
+                $destCandidates = [[
+                    'id' => $dest, 'service' => $destService, 'walk_seconds' => 0,
+                    'walking_time' => 0, 'distance' => 0, 'name' => '',
+                ]];
             }
 
             // Diagnostica: /api/plan-route?debug=1 (eventualmente con from/to/time)
             if (isset($_GET['debug'])) {
                 header('Content-Type: application/json');
-                $out = [
+                $summarize = fn($list) => array_map(fn($c) => [
+                    'id' => $c['id'] ?? null, 'name' => $c['name'] ?? null,
+                    'service' => $c['service'] ?? null, 'distance' => $c['distance'] ?? null,
+                    'walking_time' => $c['walking_time'] ?? null,
+                ], $list ?? []);
+                echo json_encode([
                     'received' => ['from' => $origin, 'to' => $dest, 'date' => $date, 'time' => $time],
-                    'resolved' => ['origin' => $planningOrigin, 'dest' => $planningDest, 'time' => $planningTime],
+                    'origin_is_address' => $originIsAddress,
+                    'dest_is_address' => $destIsAddress,
+                    'origin_candidates' => $summarize($originCandidates),
+                    'dest_candidates' => $summarize($destCandidates),
                     'cache' => $planner->getCacheStats(),
-                ];
-                if ($planningOrigin !== '') $out['origin_debug'] = $planner->debugStop($planningOrigin);
-                if ($planningDest !== '') $out['dest_debug'] = $planner->debugStop($planningDest);
-                if ($planningOrigin !== '' && $planningDest !== '') {
-                    $out['routes_found'] = count($planner->findRoutesMulti($planningOrigin, $planningDest, $planningTime));
-                }
-                echo json_encode($out, JSON_PRETTY_PRINT);
+                ], JSON_PRETTY_PRINT);
                 return;
             }
 
             $connectionPlanner = new ConnectionScanPlanner();
-            $routes = $connectionPlanner->planAlternatives(
-                (string)$planningOrigin,
-                (string)$planningDest,
+            $routes = $connectionPlanner->planAlternativesWithEndpoints(
+                $originCandidates ?? [],
+                $destCandidates ?? [],
                 $date,
-                $planningTime,
+                $time,
                 $originService,
                 $destService
             );
 
-            // Post-process routes to inject walking legs
+            // Tra due indirizzi l'opzione "solo a piedi" e' calcolata a parte
+            // (buildWalkingRoute): scarta i percorsi del planner composti solo
+            // da collegamenti pedonali, che duplicherebbero quel risultato.
+            if ($originIsAddress && $destIsAddress) {
+                $routes = array_values(array_filter($routes, function ($route) {
+                    foreach ($route['legs'] ?? [] as $leg) {
+                        if (($leg['type'] ?? '') !== 'walking') return true;
+                    }
+                    return false;
+                }));
+            }
+
+            // Post-process routes: aggiunge le tratte a piedi iniziale/finale
+            // in base al candidato di fermata effettivamente usato.
             foreach ($routes as &$route) {
-                // Prepend Start Walk
-                if ($startWalk) {
-                    $route['departure_time'] = $startWalk['departure_time'];
-                    $route['duration'] += $startWalk['duration'];
+                $startCandidate = $route['_origin'] ?? null;
+                $endCandidate = $route['_dest'] ?? null;
+                unset($route['_origin'], $route['_dest']);
+
+                // La durata del percorso include gia' il tempo per raggiungere
+                // la prima fermata (il planner non fa partire il mezzo prima);
+                // va aggiunta solo la camminata finale.
+                if ($originIsAddress && $startCandidate) {
+                    $walkMinutes = max(1, (int)($startCandidate['walking_time'] ?? 1));
+                    // La prima gamba del percorso parte dalla fermata usata
+                    // davvero (puo' essere una sorella del candidato stilato
+                    // per nome): e' quella la destinazione della camminata.
+                    $firstLeg = $route['legs'][0] ?? null;
+                    $boardName = $firstLeg['origin'] ?? ($startCandidate['name'] ?? '');
                     array_unshift($route['legs'], [
                         'type' => 'walking',
-                        'distance' => $startWalk['distance'],
-                        'duration' => $startWalk['duration'],
-                        'departure_time' => $startWalk['departure_time'],
-                        'arrival_time' => $startWalk['arrival_time'],
+                        'distance' => (int)($startCandidate['distance'] ?? 0),
+                        'duration' => $walkMinutes,
+                        'departure_time' => $time,
+                        'arrival_time' => date('H:i:s', strtotime($time) + ($walkMinutes * 60)),
                         'route_short_name' => 'Cammina',
                         'stops_count' => 0,
-                        'origin' => $startWalk['from_name'],
-                        'destination' => $startWalk['to_name']
+                        'origin' => $originName !== '' ? $originName : 'Indirizzo partenza',
+                        'destination' => $boardName
                     ]);
+                    $route['departure_time'] = $time;
                 }
 
-                // Append End Walk
-                if ($endWalk) {
+                if ($destIsAddress && $endCandidate) {
+                    $walkMinutes = max(1, (int)($endCandidate['walking_time'] ?? 1));
                     $arrivalAtStop = $route['arrival_time'];
-                    $walkDuration = $endWalk['stop_info']['walking_time'];
-                    $walkDistance = $endWalk['stop_info']['distance'];
-                    $arrivalAtDest = date('H:i:s', strtotime($arrivalAtStop) + ($walkDuration * 60));
+                    $arrivalAtDest = date('H:i:s', strtotime($arrivalAtStop) + ($walkMinutes * 60));
+                    // L'ultima gamba del percorso puo' essere una camminata tra
+                    // fermate: l'origine reale e' la sua destinazione, non il
+                    // nome del candidato (fermate sorelle nello stesso gruppo).
+                    $lastLeg = $route['legs'][count($route['legs']) - 1] ?? null;
+                    $alightName = $lastLeg['destination'] ?? ($endCandidate['name'] ?? '');
 
                     $route['arrival_time'] = $arrivalAtDest;
-                    $route['duration'] += $walkDuration;
+                    $route['duration'] += $walkMinutes;
 
                     $route['legs'][] = [
                         'type' => 'walking',
-                        'distance' => $walkDistance,
-                        'duration' => $walkDuration,
+                        'distance' => (int)($endCandidate['distance'] ?? 0),
+                        'duration' => $walkMinutes,
                         'departure_time' => $arrivalAtStop,
                         'arrival_time' => $arrivalAtDest,
                         'route_short_name' => 'Cammina',
                         'stops_count' => 0,
-                        'origin' => $endWalk['stop_info']['name'],
-                        'destination' => 'Indirizzo destinazione'
+                        'origin' => $alightName,
+                        'destination' => $destName !== '' ? $destName : 'Indirizzo destinazione'
                     ];
                 }
             }
             unset($route);
 
+            // Opzione "a piedi": solo tra due indirizzi e su distanze
+            // effettivamente camminabili.
+            if ($originIsAddress && $destIsAddress) {
+                $walkOnly = $this->buildWalkingRoute($origin, $dest, $originName, $destName, $time);
+                if ($walkOnly) $routes[] = $walkOnly;
+            }
+
+            $arrivalKey = function ($r) {
+                $t = ConnectionCacheBuilder::timeToSeconds($r['arrival_time'] ?? '00:00:00') ?? 0;
+                return ($r['day_offset'] ?? 0) * 86400 + $t;
+            };
+
             // Apply user-selected optimization sort
-            if ($optimize !== 'time') {
+            if ($optimize === 'time') {
+                usort($routes, fn($a, $b) => $arrivalKey($a) <=> $arrivalKey($b));
+            } else {
                 usort($routes, function($a, $b) use ($optimize) {
                     if ($optimize === 'transfers') {
                         $ta = max(0, count(array_filter($a['legs'] ?? [], fn($leg) => ($leg['type'] ?? '') !== 'walking')) - 1);
@@ -594,6 +690,146 @@ class ApiController {
                 'retryable' => !$clientError
             ]);
         }
+    }
+
+    /**
+     * Opzione "a piedi" tra due indirizzi: distanza in linea d'aria corretta
+     * con un fattore di deviazione (canali, ponti) e velocita' pedonale.
+     */
+    private function buildWalkingRoute(string $originParam, string $destParam, string $originName, string $destName, string $time): ?array {
+        $a = $this->parseLatLon($originParam);
+        $b = $this->parseLatLon($destParam);
+        if (!$a || !$b) return null;
+
+        $lat1 = deg2rad($a[0]); $lat2 = deg2rad($b[0]);
+        $dLat = $lat2 - $lat1; $dLon = deg2rad($b[1] - $a[1]);
+        $h = sin($dLat / 2) ** 2 + cos($lat1) * cos($lat2) * sin($dLon / 2) ** 2;
+        $straight = 6371000 * 2 * atan2(sqrt($h), sqrt(1 - $h));
+        if ($straight > 2500) return null;
+
+        $meters = (int) round($straight * 1.35);
+        $minutes = max(1, (int) ceil($meters / 80)); // ~4.8 km/h
+
+        $base = ConnectionCacheBuilder::timeToSeconds($time) ?? 0;
+        $arrivalSeconds = $base + ($minutes * 60);
+        $dayOffset = intdiv($arrivalSeconds, 86400);
+        $arrivalTime = sprintf('%02d:%02d:%02d',
+            intdiv($arrivalSeconds % 86400, 3600),
+            intdiv(($arrivalSeconds % 3600), 60),
+            $arrivalSeconds % 60);
+
+        return [
+            'type' => 'walking',
+            'service' => 'walking',
+            'mode' => 'walking',
+            'departure_time' => $time,
+            'arrival_time' => $arrivalTime,
+            'duration' => $minutes,
+            'day_offset' => $dayOffset,
+            'stops_count' => 0,
+            'route_short_name' => 'A piedi',
+            'route_long_name' => 'Percorso a piedi',
+            'transfer_stop' => '',
+            'legs' => [[
+                'type' => 'walking',
+                'service' => 'walking',
+                'mode' => 'walking',
+                'departure_time' => $time,
+                'arrival_time' => $arrivalTime,
+                'duration' => $minutes,
+                'distance' => $meters,
+                'origin' => $originName !== '' ? $originName : 'Partenza',
+                'destination' => $destName !== '' ? $destName : 'Destinazione',
+                'route_short_name' => 'Cammina',
+                'stops_count' => 0,
+            ]],
+        ];
+    }
+
+    /**
+     * Geocoding proxy per la ricerca indirizzi: interroga Nominatim
+     * server-side (User-Agent corretto, cache condivisa) invece di farlo
+     * direttamente al browser, che violerebbe i usage policy e disperderebbe
+     * le richieste su IP diversi senza cache.
+     */
+    function geocode() {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: public, max-age=300');
+
+        $query = trim((string)($_GET['q'] ?? ''));
+        if (mb_strlen($query) < 3 || mb_strlen($query) > 200) {
+            echo '[]';
+            return;
+        }
+
+        require_once BASE_PATH . '/app/services/ResponseCache.php';
+        $results = ResponseCache::remember('geocode:' . sha1(mb_strtolower($query)), 7 * 86400, function () use ($query) {
+            return $this->fetchNominatim($query);
+        });
+        echo json_encode($results, JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    private function fetchNominatim(string $query): array {
+        // viewbox = zona ACTV (Venezia, Mestre, isole, extraurbano fino a
+        // Noale/Martellago); bounded=0 la usa solo come bias, cosi' non si
+        // escludono luoghi appena fuori dal riquadro.
+        $params = http_build_query([
+            'format' => 'jsonv2',
+            'q' => $query,
+            'countrycodes' => 'it',
+            'viewbox' => '11.9,45.15,12.75,45.6',
+            'bounded' => 0,
+            'limit' => 8,
+            'addressdetails' => 1,
+            'accept-language' => 'it',
+        ]);
+        $context = stream_context_create(['http' => [
+            'method' => 'GET', 'timeout' => 6, 'ignore_errors' => true,
+            'header' => "User-Agent: Bussola/1.0 (https://bussola.land)\r\nAccept: application/json\r\n",
+        ]]);
+        $raw = @file_get_contents('https://nominatim.openstreetmap.org/search?' . $params, false, $context);
+        if ($raw === false) return [];
+        $data = json_decode($raw, true);
+        if (!is_array($data)) return [];
+
+        $results = [];
+        foreach ($data as $item) {
+            if (!is_array($item)) continue;
+            $address = is_array($item['address'] ?? null) ? $item['address'] : [];
+            $road = $address['road'] ?? $address['pedestrian'] ?? $address['footway']
+                ?? $address['square'] ?? $address['path'] ?? null;
+            $house = $address['house_number'] ?? null;
+            $name = trim((string)($item['name'] ?? ''));
+            if ($name === '' && $road) {
+                $name = trim($road . ($house ? ' ' . $house : ''));
+            } elseif ($name === '') {
+                $parts = explode(',', (string)($item['display_name'] ?? ''));
+                $name = trim((string)($parts[0] ?? ''));
+            }
+            if ($name === '') continue;
+            $results[] = [
+                'id' => 'addr_' . ($item['place_id'] ?? count($results)),
+                'name' => $name,
+                'parsedName' => $name,
+                'fullName' => (string)($item['display_name'] ?? $name),
+                'locality' => $address['city'] ?? $address['town'] ?? $address['village']
+                    ?? $address['municipality'] ?? $address['suburb'] ?? null,
+                'lat' => (float)($item['lat'] ?? 0),
+                'lon' => (float)($item['lon'] ?? 0),
+                'type' => 'address',
+            ];
+        }
+
+        // Il viewbox di Nominatim e' solo un bias: senza "bounded" possono
+        // tornare omonimi lontani (es. "Piazza Roma" a Padova). Tieni solo i
+        // risultati nell'area ACTV, con un margine per i comuni di bordo;
+        // se non resta nulla, restituisci la lista originale.
+        $margin = 0.03;
+        [$minLon, $minLat, $maxLon, $maxLat] = [11.9 - $margin, 45.15 - $margin, 12.75 + $margin, 45.6 + $margin];
+        $local = array_values(array_filter($results, fn($r) =>
+            $r['lat'] >= $minLat && $r['lat'] <= $maxLat && $r['lon'] >= $minLon && $r['lon'] <= $maxLon
+        ));
+        return $local !== [] ? $local : $results;
     }
 
     private function navigationPlanner(): RoutePlanner {
@@ -702,6 +938,47 @@ class ApiController {
         echo json_encode($vehicles, JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
+    function journeyUpdates() {
+        require_once BASE_PATH . '/app/services/GtfsRealtime.php';
+        require_once BASE_PATH . '/app/services/ResponseCache.php';
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store');
+        $ids = array_slice($this->requestedTripIds(), 0, 12);
+        $result = [];
+        foreach (['navigation', 'automobilistico'] as $service) {
+            $wanted = array_filter($ids, fn($id) => str_starts_with($id, 'NAV_') === ($service === 'navigation'));
+            if (!$wanted) continue;
+            $updates = ResponseCache::remember('journey-'.$service, 15, fn() => GtfsRealtime::read('updates', $service));
+            // Il numero finale del trip_id viene riassegnato a corse diverse a
+            // ogni release del feed: la chiave sicura e' (release, sequenza).
+            $normalize = static fn($id) => preg_match('/_(\d+_\d+)$/', (string)$id, $m) ? $m[1] : (string)$id;
+            $lookup = [];
+            foreach ($wanted as $id) $lookup[$normalize($id)] = $id;
+            $trips = null;
+            foreach ($updates as $update) {
+                if (abs(time() - (int)($update['observed'] ?? 0)) > 180) continue;
+                $trip = (string)($update['trip_id'] ?? '');
+                $id = $lookup[$normalize($trip)] ?? null;
+                if (!$id) continue;
+                if ($trip === $id) { $result[$id] = $update; continue; }
+                if (isset($result[$id])) continue;
+                // Match per chiave release+sequenza (prefisso diverso, es.
+                // AUT_LL_* vs AUT_ACTV_*): accetta solo se la route del feed
+                // concorda con quella della corsa richiesta nel GTFS statico.
+                if ($trips === null) {
+                    $base = BASE_PATH . '/data/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '');
+                    $trips = is_file($base . '/trips.json') ? json_decode((string)file_get_contents($base . '/trips.json'), true) : [];
+                    if (!is_array($trips)) $trips = [];
+                }
+                $updateRoute = (string)($update['route_id'] ?? '');
+                $staticRoute = (string)($trips[$id]['route_id'] ?? '');
+                if ($updateRoute !== '' && $staticRoute !== '' && $updateRoute !== $staticRoute) continue;
+                $result[$id] = $update;
+            }
+        }
+        echo json_encode($result);
+    }
+
     function realtimeVehicles() {
         header('Content-Type: application/json');
         header('Cache-Control: public, max-age=2, stale-while-revalidate=8');
@@ -728,19 +1005,27 @@ class ApiController {
         $routes = is_file($base . '/routes.json') ? json_decode((string)file_get_contents($base . '/routes.json'), true) : [];
         if (!is_array($trips)) $trips = [];
         if (!is_array($routes)) $routes = [];
-        // Il feed RT usa prefissi diversi dal GTFS statico (es. AUT_LL_793_*
-        // vs AUT_ACTV_794_*). Il suffisso numerico e' univoco per servizio:
-        // indicizzalo per normalizzare i trip_id dei veicoli a quelli GTFS,
-        // altrimenti nessun match downstream (merge passaggi, forme) funziona.
-        $tripBySuffix = [];
+        // Il feed RT usa prefissi diversi dal GTFS statico (es. AUT_LL_800_*
+        // vs AUT_ACTV_800_*). L'identita' della corsa e' la coppia
+        // (release, sequenza): il numero finale viene riassegnato a corse
+        // diverse a ogni release del feed, quindi un match per solo suffisso
+        // attribuisce al mezzo linea e destinazione di un'altra corsa.
+        $tripByKey = [];
         foreach ($trips as $tid => $_t) {
-            if (preg_match('/_(\d+)$/', (string)$tid, $m)) $tripBySuffix[$m[1]] = (string)$tid;
+            if (preg_match('/_(\d+_\d+)$/', (string)$tid, $m)) $tripByKey[$m[1]] = (string)$tid;
         }
         foreach ($vehicles as &$vehicle) {
             $vid = (string)($vehicle['trip_id'] ?? '');
-            if ($vid !== '' && !isset($trips[$vid]) && preg_match('/_(\d+)$/', $vid, $m) && isset($tripBySuffix[$m[1]])) {
-                $vehicle['trip_id'] = $tripBySuffix[$m[1]];
-                $vehicle['trip_id_rt'] = $vid;
+            if ($vid !== '' && !isset($trips[$vid]) && preg_match('/_(\d+_\d+)$/', $vid, $m) && isset($tripByKey[$m[1]])) {
+                $candidate = $tripByKey[$m[1]];
+                $rtRoute = (string)($vehicle['route_id'] ?? '');
+                $staticRoute = (string)($trips[$candidate]['route_id'] ?? '');
+                // La route_id del TripDescriptor RT e' stabile tra release:
+                // se non concorda, il candidato appartiene a un'altra linea.
+                if ($rtRoute === '' || $staticRoute === '' || $rtRoute === $staticRoute) {
+                    $vehicle['trip_id'] = $candidate;
+                    $vehicle['trip_id_rt'] = $vid;
+                }
             }
             $trip = $trips[(string)($vehicle['trip_id'] ?? '')] ?? null;
             $routeId = (string)((is_array($trip) ? ($trip['route_id'] ?? null) : null) ?? $vehicle['route_id'] ?? '');
@@ -800,8 +1085,15 @@ class ApiController {
         if (!$trips && !$routes) return $vehicles;
         $wantedTrips = array_fill_keys($trips, true);
         $wantedRoutes = array_fill_keys($routes, true);
-        return array_values(array_filter($vehicles, static function ($vehicle) use ($wantedTrips, $wantedRoutes) {
+        $key = static function ($id) {
+            return preg_match('/_(\d+_\d+)$/', (string)$id, $m) ? $m[1] : (string)$id;
+        };
+        $wantedKeys = array_fill_keys(array_map($key, $trips), true);
+        return array_values(array_filter($vehicles, static function ($vehicle) use ($wantedTrips, $wantedKeys, $wantedRoutes, $key) {
             return isset($wantedTrips[(string)($vehicle['trip_id'] ?? '')])
+                || isset($wantedTrips[(string)($vehicle['trip_id_rt'] ?? '')])
+                || isset($wantedKeys[$key($vehicle['trip_id'] ?? '')])
+                || isset($wantedKeys[$key($vehicle['trip_id_rt'] ?? '')])
                 || isset($wantedRoutes[(string)($vehicle['route_id'] ?? '')]);
         }));
     }
@@ -1654,6 +1946,68 @@ class ApiController {
             return is_array($decoded) ? $decoded : [];
         });
         echo json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    // The local fallback uses the same fresh predictions as the Web Push worker.
+    function waterAlerts() {
+        require_once BASE_PATH . '/app/services/PushAlerts.php';
+        require_once BASE_PATH . '/app/services/GtfsRealtime.php';
+        require_once BASE_PATH . '/app/services/ResponseCache.php';
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store');
+        $names = PushAlerts::pierNames();
+        $feed = ResponseCache::remember('journey-navigation', 15, fn() => GtfsRealtime::read('updates', 'navigation'));
+        $index = PushAlerts::index($feed, $names, time());
+        $passages = [];
+        foreach ($index as $id => $rows) {
+            foreach ($rows as $row) {
+                if ($row['eta'] < 0) continue;
+                $passages[$id][] = ['line'=>$row['line'], 'destination'=>$row['dest'],
+                    'time'=>(string)ceil($row['eta']/60), 'delay'=>$row['delay'], 'real'=>true];
+            }
+        }
+        echo json_encode(['piers'=>array_keys($names), 'available'=>(bool)$index, 'passages'=>$passages]);
+    }
+
+    // Use the same stop IDs as the GTFS-RT notification worker.
+    function alertRoutes() {
+        header('Content-Type: application/json');
+        $id = $_GET['stop'] ?? '';
+        if (!is_string($id) || !preg_match('/^\d{1,9}(?:-\d{1,9}){0,15}$/D', $id)) {
+            http_response_code(400);
+            echo '[]';
+            return;
+        }
+        require_once BASE_PATH . '/app/services/PushAlerts.php';
+        $water = isset(PushAlerts::pierNames()[explode('-', $id)[0]]);
+        $dir = BASE_PATH . '/data/gtfs/cache' . ($water ? '/navigation' : '');
+        $read = static fn($file) => is_file($file) ? json_decode(file_get_contents($file), true) ?: [] : [];
+        $index = $read($dir.'/stop_routes_index.json');
+        $stops = $read($dir.'/stops.json');
+        $platforms = array_flip(explode('-', $id));
+        $routeIds = [];
+        foreach ($platforms as $platform => $_) {
+            foreach ($index[$platform] ?? [] as $route) $routeIds[$route] = true;
+        }
+        $options = [];
+        foreach ($routeIds as $route => $_) {
+            $line = explode('_', (string)$route)[0];
+            $file = $dir.'/routes/route_'.preg_replace('/[^a-zA-Z0-9_-]/', '_', $route).'.json';
+            foreach ($read($file) as $trip) {
+                if (!$trip) continue;
+                $dest = $stops[end($trip)['stop_id']]['name'] ?? '';
+                if (!$dest || isset($options[$line][$dest])) continue;
+                foreach ($trip as $i => $point) {
+                    if (!isset($platforms[$point['stop_id']], $trip[$i+1])) continue;
+                    $options[$line][$dest] = ['line'=>$line, 'dest'=>$dest,
+                        'next'=>$stops[$trip[$i+1]['stop_id']]['name'] ?? ''];
+                    break;
+                }
+            }
+        }
+        header('Cache-Control: public, max-age=900');
+        ksort($options, SORT_NATURAL);
+        echo json_encode(array_merge([], ...array_values(array_map('array_values', $options))), JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     function stopLines() {

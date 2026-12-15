@@ -1,7 +1,7 @@
 const fs = require('fs');
 const vm = require('vm');
 const source = fs.readFileSync(require.resolve('../../public/js/linesMap'), 'utf8');
-const view = fs.readFileSync(require.resolve('../../app/views/linesMap.php'), 'utf8');
+const view = fs.readFileSync(require.resolve('../../app/views/common/mapLines.php'), 'utf8');
 const lanes = require('../../public/js/mapRouteLanes');
 let initialize, context, active, listeners;
 const route = name => ({ service:'automobilistico',route_short_name:name,route_long_name:'Percorso '+name,shape:[{lat:45.4,lng:12.3},{lat:45.5,lng:12.4}],path:[] });
@@ -49,7 +49,7 @@ test('i due pulsanti mostrano entrambi i servizi e aggiornano in pagina senza ac
     context.fetch.mockClear();bus.click();await settle();
     expect(urls()[0].get('service')).toBe('navigation');expect(active.size).toBe(2);expect(listeners.size).toBe(1);
     expect(bus.getAttribute('aria-pressed')).toBe('false');
-    expect(localStorage.getItem('actv-lines-map-service')).toBe('navigation');
+    expect(localStorage.getItem('actv-live-map-service')).toBe('navigation');
     boat.click();await settle();expect(boat.getAttribute('aria-pressed')).toBe('true');
 });
 

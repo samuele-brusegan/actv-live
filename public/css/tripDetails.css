@@ -226,17 +226,14 @@ body.trip-map-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .trip-map-bus-icon::after { animation: none; opacity: .3; } }
 .trip-map-bus-icon.trip-map-bus-guessed { border-style: dashed; background: #b7791f; }
 .trip-map-bus-icon.trip-map-bus-guessed::after { border-color: #b7791f; }
-.trip-map-bus-icon.trip-map-bus-guessed .trip-map-bus-svg .trip-map-bus-window { fill: #b7791f; }
+.trip-map-bus-icon { color:white; }
+.trip-map-bus-icon .transit-bus, .trip-map-bus-icon .transit-boat { width:27px; height:27px; }
+.trip-map-nearby-icon .transit-bus, .trip-map-nearby-icon .transit-boat { width:19px; height:19px; }
+.transit-boat { fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
 /* Mezzi vicini al bus seguito */
 .trip-map-nearby-icon { width: 30px !important; height: 30px !important; border: 0 !important; background: transparent !important; }
 .trip-map-nearby-badge { display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid #fff; border-radius: 50%; background: var(--nearby-color, #5f6b7a); box-shadow: 0 2px 8px rgba(0,0,0,.38); }
 .trip-map-nearby-badge .trip-map-nearby-line { font-size: 11px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
-.trip-map-nearby-badge .trip-map-bus-svg { width: 20px; height: 20px; fill: #fff; }
-.trip-map-nearby-badge .trip-map-bus-svg .trip-map-bus-window { fill: var(--nearby-color, #5f6b7a); }
-.trip-map-nearby-badge .trip-map-bus-svg .trip-map-bus-light { fill: none; }
-.trip-map-bus-svg { width: 29px; height: 29px; fill: #fff; }
-.trip-map-bus-svg .trip-map-bus-window { fill: #087f5b; stroke: #fff; stroke-width: 1.5; }
-.trip-map-bus-svg .trip-map-bus-light { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
 @media (min-width: 720px) { .trip-map-header { grid-template-columns: 44px minmax(0,1fr) auto; grid-template-areas: "back heading status" "alert alert alert"; min-height: 72px; } .trip-map-dialog .leaflet-top { top: 118px; } .trip-map-stops { left: auto; width: 390px; } }
 
 /* Orario previsto + scostamento sotto i minuti mancanti */
@@ -250,3 +247,35 @@ body.trip-map-open { overflow: hidden; }
 .time-schedule { flex-basis: 100%; margin-top: 4px; font-size: 13px; font-weight: 500; color: rgba(255,255,255,.85); }
 .time-schedule .sched-eta { color: rgba(255,255,255,.85); }
 .time-schedule .sched-time { color: rgba(255,255,255,.6); }
+
+.trip-views {
+    position: sticky;
+    top: 0;
+    z-index: 3010;
+    display: flex;
+    margin: 0 auto;
+    max-width: var(--actv-max);
+    background: var(--actv-surface);
+    border-bottom: 1px solid var(--actv-border);
+}
+.trip-views a {
+    flex: 1;
+    text-align: center;
+    line-height: 48px;
+    text-decoration: none;
+    color: var(--actv-muted);
+    font-weight: 700;
+    border-bottom: 3px solid transparent;
+}
+.trip-views a[aria-current] { color: var(--actv-green-dark); border-color: currentColor; }
+.trip-views + .main-card { margin: 12px auto 0; padding: 20px 16px; }
+.trip-map-open .trip-views { position: fixed; inset: 0 0 auto; max-width: none; }
+.trip-map-dialog { top: 52px; display: flex; flex-direction: column; }
+.trip-map-dialog .trip-map-header { position: relative; order: -1; flex: none; }
+.trip-map-dialog #trip-map { flex: 1; min-height: 0; }
+.trip-map-dialog .leaflet-top { top: 0; }
+
+.ride-choice { padding-bottom:16px; border-bottom:1px solid var(--actv-border); margin-bottom:18px; }
+.ride-choice label { display:block; font-size:14px; font-weight:700; margin-bottom:6px; }
+.ride-choice select { width:100%; min-height:44px; padding:8px; border-radius:10px; background:var(--actv-surface-2); color:var(--actv-ink); border:1px solid var(--actv-border); font-size:16px; }
+.ride-choice small { display:block; margin-top:5px; color:var(--actv-muted); }

@@ -16,12 +16,10 @@
     <body>
 
         <!-- Header -->
-        <div class="header-green">
-            <div style="height: 20px;">
-                <a href="/" style="color: white; text-decoration: none; font-size: 24px;">&larr;</a>
-            </div>
-            <h1 class="header-title"><?= t('routeFinder.title') ?></h1>
-        </div>
+        <header class="tab-heading">
+            <h1><?= te('profile.routes') ?></h1>
+            <a href="/line-schedule?view=trips" class="icon-button" title="<?= te('home.btnTrip') ?>" aria-label="<?= te('home.btnTrip') ?>"><?= getIcon('schedule', 24) ?></a>
+        </header>
 
         <!-- Main Content -->
         <div class="main-content">
@@ -29,47 +27,49 @@
             <!-- Tragitti preferiti (nascosti se vuoti) -->
             <div class="favorite-routes-section" id="favorite-routes-section" style="display: none;">
                 <div class="section-label"><?= te('routeFinder.favRoutes') ?></div>
+                <div id="push-status" role="status" class="small"></div>
                 <div id="favorite-routes-list"></div>
             </div>
             
             <!-- Origin Selection -->
-            <div class="selection-card" onclick="selectStation('origin')">
-                <div class="selection-icon">📍</div>
-                <div class="selection-content">
-                    <div class="selection-label"><?= te('routeFinder.departure') ?></div>
-                    <div class="selection-value" id="origin-value"><?= te('routeFinder.selectDeparture') ?></div>
-                </div>
-            </div>
+            <button type="button" class="selection-card" onclick="selectStation('origin')">
+                <span class="selection-icon">📍</span>
+                <span class="selection-content">
+                    <span class="selection-label"><?= te('routeFinder.departure') ?></span>
+                    <span class="selection-value" id="origin-value"><?= te('routeFinder.selectDeparture') ?></span>
+                </span>
+            </button>
 
             <!-- Swap Button -->
-            <button class="swap-button" onclick="swapStations()">⇅</button>
+            <button class="swap-button" aria-label="<?= te('routeFinder.swap') ?>" onclick="swapStations()">⇅</button>
 
             <!-- Destination Selection -->
-            <div class="selection-card" onclick="selectStation('destination')">
-                <div class="selection-icon">📍</div>
-                <div class="selection-content">
-                    <div class="selection-label"><?= te('routeFinder.destination') ?></div>
-                    <div class="selection-value" id="destination-value"><?= te('routeFinder.selectDestination') ?></div>
-                </div>
-            </div>
-
-            <details class="journey-options">
-                <summary><?= te('routeFinder.options') ?></summary>
+            <button type="button" class="selection-card" onclick="selectStation('destination')">
+                <span class="selection-icon">📍</span>
+                <span class="selection-content">
+                    <span class="selection-label"><?= te('routeFinder.destination') ?></span>
+                    <span class="selection-value" id="destination-value"><?= te('routeFinder.selectDestination') ?></span>
+                </span>
+            </button>
 
             <!-- Date/Time Triggers -->
             <div class="datetime-section">
                 <div class="section-label"><?= te('routeFinder.dateTime') ?></div>
                 <div class="datetime-inputs">
-                    <div class="datetime-trigger" onclick="openDateModal()">
+                    <button type="button" class="datetime-trigger" onclick="openDateModal()">
                         <span id="display-date"><?= date('d/m/Y') ?></span>
                         <span class="chevron">›</span>
-                    </div>
-                    <div class="datetime-trigger" onclick="openTimeModal()">
+                    </button>
+                    <button type="button" class="datetime-trigger" onclick="openTimeModal()">
                         <span id="display-time"><?= date('H:i') ?></span>
                         <span class="chevron">›</span>
-                    </div>
+                    </button>
+                    <button class="leave-now" type="button" onclick="leaveNow()"><?= te('routeFinder.now') ?></button>
                 </div>
             </div>
+
+            <details class="journey-options">
+                <summary><?= te('routeFinder.options') ?></summary>
 
             <!-- Optimization Selector -->
             <div class="optimize-section">
@@ -94,10 +94,10 @@
             <div class="datetime-section return-section" id="return-section" style="display: none;">
                 <div class="section-label"><?= te('routeFinder.returnTime') ?></div>
                 <div class="datetime-inputs">
-                    <div class="datetime-trigger" onclick="openTimeModal('return')">
+                    <button type="button" class="datetime-trigger" onclick="openTimeModal('return')">
                         <span id="display-return-time">--:--</span>
                         <span class="chevron">›</span>
-                    </div>
+                    </button>
                 </div>
             </div>
 

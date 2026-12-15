@@ -149,3 +149,139 @@ describe('isStopMonitored', () => {
         expect(isStopMonitored('4825')).toBe(false);
     });
 });
+
+describe('ritardi stimati', () => {
+    const { estimatedDelay } = require('../../public/js/notifications');
+    const bus = { real: true, line: '2_US', destination: 'Mestre', time: "12'" };
+    const now = new Date(2026, 11, 12, 23, 55);
+    const scheduled = { line: '2', destination: 'Mestre', time: '00:02' };
+    test('a mezzanotte 12 minuti di attesa possono corrispondere a 5 di ritardo', () => {
+        expect(estimatedDelay(bus, [scheduled], now)).toBe(5);
+        expect(estimatedDelay(bus, [{ ...scheduled, time: '24:07' }], now)).toBe(0);
+    });
+    test('nessun avviso senza orario o con più corse compatibili', () => {
+        expect(estimatedDelay(bus, [], now)).toBeNull();
+        expect(estimatedDelay(bus, [scheduled, { ...scheduled, time: '00:12' }], now)).toBeNull();
+        expect(passageMinutes('12:45')).toBeNull();
+    });
+    test('una fermata con ID numerico e testuale si gestisce una volta sola', () => {
+        addMonitoredStop(12, 'A');
+        addMonitoredStop('12', 'A');
+        addMonitoredStop('13', 'B');
+        expect(getMonitoredStops()).toHaveLength(2);
+        removeMonitoredStop('12');
+        expect(getMonitoredStops()).toEqual([{ id: '13', name: 'B' }]);
+    });
+});
+
+test('abilitare una seconda fermata mantiene attive le notifiche della prima', async () => {
+    const { enableNotifications, toggleNotifications } = require('../../public/js/notifications');
+    jest.useFakeTimers();
+    window.Notification = { permission: 'granted' };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {} });
+    try {
+        expect(await enableNotifications()).toBe(true);
+        addMonitoredStop('1', 'A');
+        expect(await enableNotifications()).toBe(true);
+        addMonitoredStop('2', 'B');
+        expect(areNotificationsEnabled()).toBe(true);
+        expect(getMonitoredStops()).toHaveLength(2);
+    } finally {
+        await toggleNotifications();
+        delete window.Notification;
+        delete navigator.serviceWorker;
+        jest.useRealTimers();
+    }
+});
+
+test('Web Push sincronizza soglia e fermate e revoca solo dopo l’ultima rimozione', async () => {
+    const { enableNotifications, syncPush } = require('../../public/js/notifications');
+    const originalFetch = global.fetch;
+    const saved = [];
+    global.fetch = jest.fn(async (_, options) => {
+        if (options.method === 'POST') saved.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ ok: true, key: 'BAAA' }) };
+    });
+    const sub = { toJSON: () => ({ endpoint: 'https://example.test' }), unsubscribe: jest.fn() };
+    const manager = { getSubscription: jest.fn().mockResolvedValueOnce(null).mockResolvedValue(sub),
+        subscribe: jest.fn().mockResolvedValue(sub) };
+    window.Notification = { permission: 'granted' };
+    window.PushManager = function () {};
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+        getRegistration: async () => ({ active: true, pushManager: manager })
+    } });
+    document.body.innerHTML = '<div id="push-status"></div>';
+    try {
+        await enableNotifications();
+        addMonitoredStop('12', 'Mestre');
+        await syncPush();
+        expect(manager.subscribe).toHaveBeenCalledTimes(1);
+        expect(document.getElementById('push-status').textContent).toContain('chiusa');
+        addMonitoredStop('13', 'Venezia');
+        setDelayThreshold(10);
+        removeMonitoredStop('12');
+        await syncPush();
+        expect(saved.at(-1)).toMatchObject({ threshold: 10, stops: [{ id: '13', name: 'Venezia' }] });
+        expect(sub.unsubscribe).not.toHaveBeenCalled();
+        removeMonitoredStop('13');
+        await syncPush();
+        expect(saved.at(-1).stops).toEqual([]);
+        expect(sub.unsubscribe).toHaveBeenCalled();
+    } finally {
+        global.fetch = originalFetch;
+        delete window.Notification;
+        delete window.PushManager;
+        delete navigator.serviceWorker;
+    }
+});
+
+test('gli avvisi locali rispettano la linea, la destinazione e le fasce notturne di Venezia', () => {
+    const { matchesAlert, alertWindowOpen, alertPreferences } = require('../../public/js/notifications');
+    const prefs = { ...alertPreferences(), lines:'2, 4L', direction:'Venez', from:'21:00', to:'02:00', days:[1] };
+    expect(matchesAlert({line:'4l_US',destination:'VENEZIA'}, prefs)).toBe(true);
+    expect(matchesAlert({line:'42_US',destination:'Venezia'}, prefs)).toBe(false);
+    expect(matchesAlert({line:'2_US',destination:'Mestre'}, prefs)).toBe(false);
+    expect(alertWindowOpen(prefs, new Date('2026-12-14T23:20:00Z'))).toBe(true);
+    expect(alertWindowOpen(prefs, new Date('2026-12-15T01:00:00Z'))).toBe(false);
+});
+
+test('le tratte salvate separano le direzioni e sostituiscono il vecchio filtro solo per quella fermata', () => {
+    const {matchesAlert, saveStopRoutes, alertPreferences} = require('../../public/js/notifications');
+    const prefs = {...alertPreferences(),lines:'2',direction:'Mestre'};
+    const routes = [{line:'43',dest:'VENEZIA'},{line:'31H',dest:'Ospedale'}];
+    const passage = {line:'43_UM',destination:'Venezia'};
+    expect(matchesAlert(passage,prefs)).toBe(false);
+    expect(matchesAlert(passage,prefs,routes)).toBe(true);
+    expect(matchesAlert({...passage,destination:'Ospedale'},prefs,routes)).toBe(false);
+    expect(matchesAlert(passage,prefs,[])).toBe(true);
+    saveStopRoutes({id:'4-1004',name:'Torino Rossetto'},routes);
+    saveStopRoutes({id:'4-1004',name:'Torino Rossetto'},routes.slice(0,1));
+    expect(getMonitoredStops()).toEqual([{id:'4-1004',name:'Torino Rossetto',routes:[routes[0]]}]);
+});
+
+test('gli avvisi locali dei vaporetti usano il ritardo ACTV e il pontile selezionato', async () => {
+    const {checkDelays} = require('../../public/js/notifications');
+    const original = global.fetch;
+    const showNotification = jest.fn();
+    window.Notification = {permission:'granted'};
+    Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{ready:Promise.resolve({showNotification})}});
+    setNotificationsEnabled(true);
+    sessionStorage.clear();
+    localStorage.setItem('monitored_stops',JSON.stringify([{id:'5030',name:'P.le Roma F',service:'navigation',
+        routes:[{line:'1',dest:'Lido D'}]}]));
+    localStorage.setItem('alert_preferences',JSON.stringify({arrival:5}));
+    const row = {line:'1',destination:'Lido D',delay:8,time:'3',real:true};
+    global.fetch = jest.fn(async () => ({ok:true,json:async()=>({available:true,piers:[5030],
+        passages:{5030:[row,{...row,destination:'Rialto'}]}})}));
+    try {
+        await checkDelays();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(global.fetch.mock.calls[0][0]).toBe('/api/navigation/alerts');
+        expect(showNotification).toHaveBeenCalledTimes(2);
+        expect(showNotification.mock.calls[0][0]).toContain('1 → Lido D');
+    } finally {
+        global.fetch = original;
+        delete window.Notification;
+        delete navigator.serviceWorker;
+    }
+});

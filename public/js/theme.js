@@ -3,7 +3,8 @@
  * Utilizza il localStorage per persistere la preferenza dell'utente.
  */
 
-// Inizializza il tema appena il DOM è pronto
+// Apply the saved palette before the first paint, then refresh any theme icons.
+updateTheme();
 document.addEventListener("DOMContentLoaded", updateTheme);
 
 /**
@@ -22,13 +23,17 @@ function toggleTheme() {
  * Aggiorna gli attributi del documento e l'icona del selettore.
  */
 function updateTheme() {
-    const savedTheme = localStorage.getItem("theme");
+    let savedTheme;
+    try { savedTheme = localStorage.getItem("theme"); } catch { /* Use system appearance. */ }
     const theme = savedTheme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     const isDark = theme === "dark";
 
     // Imposta gli attributi per CSS e Bootstrap
     document.documentElement.setAttribute("data-theme", theme);
     document.documentElement.setAttribute("data-bs-theme", theme);
+
+    const browserColor = document.querySelector('meta[name="theme-color"]');
+    if (browserColor) browserColor.content = isDark ? '#00563b' : '#006644';
 
     // Aggiorna l'icona del tema se presente nella pagina
     const icon = document.getElementById("theme-icon");

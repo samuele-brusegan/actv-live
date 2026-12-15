@@ -1,7 +1,7 @@
 const fs = require('fs');
 const vm = require('vm');
 const source = fs.readFileSync(require.resolve('../../public/js/liveBusMap'), 'utf8');
-const view = fs.readFileSync(require.resolve('../../app/views/liveBusMap.php'), 'utf8');
+const view = fs.readFileSync(require.resolve('../../app/views/common/mapVehicles.php'), 'utf8');
 let context, active, initialize;
 
 beforeEach(() => {

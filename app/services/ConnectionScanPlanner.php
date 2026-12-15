@@ -36,6 +36,126 @@ class ConnectionScanPlanner {
         $destinations = $this->resolveKeys($destinationId, $destinationService);
         if (!$origins || !$destinations) return [];
 
+        return $this->journeysFromScan(
+            $this->runScan(
+                [['keys' => $origins, 'ready' => $requested, 'index' => null]],
+                array_fill_keys($destinations, true),
+                $requested,
+                $date
+            ),
+            $requested
+        );
+    }
+
+    /**
+     * Pianifica con più fermate candidate per partenza e arrivo (per esempio
+     * le fermate raggiungibili a piedi da un indirizzo). Ogni candidato ha un
+     * orario di prontezza diverso: l'utente impiega `walk_seconds` a raggiungere
+     * la fermata, quindi il primo mezzo può partire solo dopo.
+     *
+     * Ogni candidato: ['id' => stop_id, 'service' => 'automobilistico'|'navigation'|null,
+     *                 'walk_seconds' => int, 'walking_time' => int, 'distance' => int, 'name' => string]
+     *
+     * I percorsi restituiti contengono '_origin' e '_dest' coi dati del
+     * candidato usato, cosi' il chiamante puo' costruire le tratte a piedi.
+     */
+    public function planWithEndpoints(
+        array $originCandidates,
+        array $destinationCandidates,
+        string $date,
+        string $time,
+        ?string $originService = null,
+        ?string $destinationService = null
+    ): array {
+        $base = ConnectionCacheBuilder::timeToSeconds(strlen($time) === 5 ? $time . ':00' : $time);
+        if ($base === null) throw new InvalidArgumentException('Ora non valida');
+
+        $originSeeds = [];
+        $earliest = PHP_INT_MAX;
+        foreach (array_values($originCandidates) as $i => $candidate) {
+            $keys = $this->resolveKeys((string)($candidate['id'] ?? ''), $candidate['service'] ?? null);
+            if (!$keys) continue;
+            $ready = $base + max(0, (int)($candidate['walk_seconds'] ?? $candidate['walking_seconds'] ?? 0));
+            $earliest = min($earliest, $ready);
+            $originSeeds[] = ['keys' => $keys, 'ready' => $ready, 'index' => $i];
+        }
+        if (!$originSeeds) return [];
+
+        $destinationSet = [];
+        $destMap = [];
+        foreach (array_values($destinationCandidates) as $i => $candidate) {
+            foreach ($this->resolveKeys((string)($candidate['id'] ?? ''), $candidate['service'] ?? null) as $key) {
+                $destinationSet[$key] = true;
+                if (!isset($destMap[$key])) $destMap[$key] = $i;
+            }
+        }
+        if (!$destinationSet) return [];
+
+        $scan = $this->runScan($originSeeds, $destinationSet, $earliest, $date);
+        $journeys = $this->journeysFromScan($scan, $base);
+        if (!$journeys) return [];
+
+        $originList = array_values($originCandidates);
+        $destList = array_values($destinationCandidates);
+        foreach ($journeys as &$journey) {
+            if (isset($journey['_origin_index'], $originList[$journey['_origin_index']])) {
+                $journey['_origin'] = $originList[$journey['_origin_index']];
+            }
+            if (isset($journey['_dest_key'], $destMap[$journey['_dest_key']])) {
+                $journey['_dest'] = $destList[$destMap[$journey['_dest_key']]];
+            }
+            unset($journey['_origin_index'], $journey['_dest_key']);
+        }
+        unset($journey);
+
+        return $journeys;
+    }
+
+    /**
+     * Come planAlternatives, ma con candidati multipli per ogni endpoint.
+     * Il dedupe include le fermate di imbarco/sbarco: due percorsi con le
+     * stesse corse ma fermate diverse NON sono duplicati.
+     */
+    public function planAlternativesWithEndpoints(
+        array $originCandidates,
+        array $destinationCandidates,
+        string $date,
+        string $time,
+        ?string $originService = null,
+        ?string $destinationService = null,
+        int $limit = 4
+    ): array {
+        $base = ConnectionCacheBuilder::timeToSeconds(strlen($time) === 5 ? $time . ':00' : $time);
+        if ($base === null) throw new InvalidArgumentException('Ora non valida');
+        $unique = [];
+        foreach ([0, 15, 30] as $offsetMinutes) {
+            $seconds = $base + ($offsetMinutes * 60);
+            $searchDate = (new DateTimeImmutable($date))->modify('+' . intdiv($seconds, 86400) . ' day')->format('Y-m-d');
+            $searchTime = $this->formatSeconds($seconds);
+            foreach ($this->planWithEndpoints($originCandidates, $destinationCandidates, $searchDate, $searchTime, $originService, $destinationService) as $journey) {
+                $signature = implode('|', array_map(
+                    fn($leg) => ($leg['service'] ?? 'walk') . ':' . ($leg['trip_id'] ?? '') . ':' . ($leg['origin_id'] ?? '') . ':' . ($leg['destination_id'] ?? ''),
+                    $journey['legs']
+                ));
+                if ($signature !== '') $unique[$signature] = $journey;
+            }
+            if (count($unique) >= $limit) break;
+        }
+        $routes = array_values($unique);
+        usort($routes, function ($a, $b) {
+            $ka = ($a['day_offset'] ?? 0) * 86400 + (ConnectionCacheBuilder::timeToSeconds($a['arrival_time'] ?? '00:00:00') ?? 0);
+            $kb = ($b['day_offset'] ?? 0) * 86400 + (ConnectionCacheBuilder::timeToSeconds($b['arrival_time'] ?? '00:00:00') ?? 0);
+            return $ka <=> $kb;
+        });
+        return array_slice($routes, 0, $limit);
+    }
+
+    /**
+     * Scorre il file delle connessioni partendo da piu' semi di origine, ognuno
+     * con il proprio orario di prontezza (usato per la tratta a piedi iniziale).
+     * Restituisce i nodi del grafo e i candidati di arrivo migliore.
+     */
+    private function runScan(array $originSeeds, array $destinationSet, int $earliest, string $date): array {
         $infinity = PHP_INT_MAX;
         $arrival = [];
         $ready = [];
@@ -45,15 +165,28 @@ class ConnectionScanPlanner {
             $arrival[$key] = $infinity;
             $ready[$key] = $infinity;
         }
-        foreach ($origins as $key) {
-            $arrival[$key] = $requested;
-            $ready[$key] = $requested;
-            $stopNode[$key] = $this->addNode($nodes, ['type' => 'origin', 'stop' => $key, 'arrival' => $requested, 'parent' => null]);
-            $this->relaxFootpaths($key, $requested, $arrival, $ready, $nodes, $stopNode);
+
+        $originKeys = [];
+        foreach ($originSeeds as $seed) {
+            foreach ($seed['keys'] as $key) {
+                if (!isset($arrival[$key])) continue;
+                if ($seed['ready'] < ($arrival[$key] ?? $infinity)) {
+                    $arrival[$key] = $seed['ready'];
+                    $ready[$key] = $seed['ready'];
+                    $stopNode[$key] = $this->addNode($nodes, [
+                        'type' => 'origin', 'stop' => $key, 'arrival' => $seed['ready'],
+                        'parent' => null, 'seed_index' => $seed['index'] ?? null,
+                    ]);
+                }
+                $originKeys[$key] = true;
+            }
+        }
+        foreach (array_keys($originKeys) as $key) {
+            if (isset($stopNode[$key])) {
+                $this->relaxFootpaths($key, $arrival[$key], $arrival, $ready, $nodes, $stopNode);
+            }
         }
 
-        $destinationSet = array_fill_keys($destinations, true);
-        $bestDestination = null;
         $bestArrival = $infinity;
         $destinationCandidates = [];
         $tripNode = [];
@@ -70,7 +203,7 @@ class ConnectionScanPlanner {
                 [$departureRaw, $arrivalRaw, $from, $to, $tripId, $routeKey, $service, $mode, $sequence] = $fields;
                 $departure = (int)$departureRaw + ($dayOffset * 86400);
                 $connectionArrival = (int)$arrivalRaw + ($dayOffset * 86400);
-                if ($departure < $requested || !isset($arrival[$from], $arrival[$to])) continue;
+                if ($departure < $earliest || !isset($arrival[$from], $arrival[$to])) continue;
                 if ($bestArrival !== $infinity && $departure > $bestArrival) break;
 
                 $tripKey = $service . ':' . $tripId;
@@ -98,7 +231,6 @@ class ConnectionScanPlanner {
                 foreach ($destinationSet as $destinationKey => $_) {
                     if (($arrival[$destinationKey] ?? $infinity) < $bestArrival) {
                         $bestArrival = $arrival[$destinationKey];
-                        $bestDestination = $destinationKey;
                         if (isset($stopNode[$destinationKey])) {
                             $destinationCandidates[] = [
                                 'arrival' => $bestArrival,
@@ -109,15 +241,23 @@ class ConnectionScanPlanner {
                 }
             }
             fclose($handle);
-            if ($bestDestination !== null) break;
+            if ($bestArrival !== $infinity) break;
         }
 
-        if ($bestDestination === null) return [];
+        return ['nodes' => $nodes, 'candidates' => $destinationCandidates];
+    }
+
+    /**
+     * Da' ai candidati di arrivo i percorsi JSON, deduplicati e ordinati.
+     */
+    private function journeysFromScan(array $scan, int $requested): array {
         $journeys = [];
-        foreach ($destinationCandidates as $candidate) {
-            $edges = $this->reconstruct($candidate['node'], $nodes);
-            if (!$edges) continue;
-            $journey = $this->formatJourney($edges, $requested, $candidate['arrival']);
+        foreach ($scan['candidates'] as $candidate) {
+            $path = $this->reconstructPath($candidate['node'], $scan['nodes']);
+            if (!$path['edges']) continue;
+            $journey = $this->formatJourney($path['edges'], $requested, $candidate['arrival']);
+            if ($path['origin_seed'] !== null) $journey['_origin_index'] = $path['origin_seed'];
+            if ($path['dest_key'] !== null) $journey['_dest_key'] = $path['dest_key'];
             $signature = implode('|', array_map(
                 fn($leg) => ($leg['trip_id'] ?? 'walk') . ':' . ($leg['origin_id'] ?? '') . ':' . ($leg['destination_id'] ?? ''),
                 $journey['legs']
@@ -248,15 +388,30 @@ class ConnectionScanPlanner {
         return count($nodes) - 1;
     }
 
-    private function reconstruct(?int $nodeId, array $nodes): array {
+    /**
+     * Ricostruisce il percorso dal nodo di arrivo fino all'origine.
+     * Restituisce i lati, l'indice del seme di origine (per i candidati
+     * multipli) e la chiave dell'ultima fermata raggiunta.
+     */
+    private function reconstructPath(?int $nodeId, array $nodes): array {
         $edges = [];
+        $originSeed = null;
         $guard = 0;
         while ($nodeId !== null && isset($nodes[$nodeId]) && $guard++ < 10000) {
             $node = $nodes[$nodeId];
-            if (($node['type'] ?? '') !== 'origin') $edges[] = $node;
+            if (($node['type'] ?? '') === 'origin') {
+                $originSeed = $node['seed_index'] ?? null;
+                break;
+            }
+            $edges[] = $node;
             $nodeId = $node['parent'] ?? null;
         }
-        return array_reverse($edges);
+        $edges = array_reverse($edges);
+        return [
+            'edges' => $edges,
+            'origin_seed' => $originSeed,
+            'dest_key' => $edges ? ($edges[count($edges) - 1]['to'] ?? null) : null,
+        ];
     }
 
     private function formatJourney(array $edges, int $requested, int $arrival): array {
@@ -310,10 +465,11 @@ class ConnectionScanPlanner {
         $transit = array_values(array_filter($legs, fn($leg) => $leg['type'] !== 'walking'));
         $first = $legs[0];
         $last = $legs[count($legs) - 1];
+        $hasTransit = count($transit) > 0;
         return [
-            'type' => count($transit) > 1 ? 'transfer' : 'direct',
-            'service' => count(array_unique(array_column($transit, 'service'))) > 1 ? 'mixed' : ($transit[0]['service'] ?? 'walking'),
-            'mode' => count(array_unique(array_column($transit, 'mode'))) > 1 ? 'mixed' : ($transit[0]['mode'] ?? 'walking'),
+            'type' => !$hasTransit ? 'walking' : (count($transit) > 1 ? 'transfer' : 'direct'),
+            'service' => !$hasTransit ? 'walking' : (count(array_unique(array_column($transit, 'service'))) > 1 ? 'mixed' : ($transit[0]['service'] ?? 'walking')),
+            'mode' => !$hasTransit ? 'walking' : (count(array_unique(array_column($transit, 'mode'))) > 1 ? 'mixed' : ($transit[0]['mode'] ?? 'walking')),
             'departure_time' => $first['departure_time'], 'arrival_time' => $last['arrival_time'],
             'duration' => (int)ceil(($arrival - $requested) / 60),
             'day_offset' => intdiv($arrival, 86400),

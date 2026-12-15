@@ -23,7 +23,7 @@ function matchesVehicleFilter(vehicle, query, params = new URLSearchParams(), fi
     const trip = String(vehicle.trip_id || '');
     const headsign = String(vehicle.trip_headsign || '');
     if (params.get('tripId') && trip !== params.get('tripId')) return false;
-    if (params.get('line') && line !== params.get('line')) return false;
+    if (params.get('line') && !params.get('line').toLowerCase().split(/[,;]\s*/).includes(line.toLowerCase())) return false;
     if (params.get('destination') && !headsign.toLowerCase().includes(params.get('destination').toLowerCase())) return false;
     // I link alla mappa fissano una corsa o linea anche con campi di ricerca disattivati.
     if (['line', 'destination', 'tripId'].some(key => params.has(key))) return true;
@@ -265,7 +265,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const lastUpdateEl = document.getElementById('last-update');
     const spinnerEl    = document.querySelector('#bus-counter .spinner-small');
     const serviceButtons = document.querySelectorAll('.service-switch-btn');
-    const savedServiceMode = localStorage.getItem('actv-live-map-service');
+    const savedServiceMode = new URLSearchParams(window.location.search).get('service') || localStorage.getItem('actv-live-map-service');
     let serviceMode = ['both', 'navigation', 'automobilistico'].includes(savedServiceMode) ? savedServiceMode : 'both';
     let ndHidden = localStorage.getItem('actv-live-map-hide-nd') !== 'false';
 
@@ -481,6 +481,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // I filtri dei link restano vincoli esatti fino alla modifica della ricerca.
     filterInput.value = [initParams.get('line'), initParams.get('destination'), initParams.get('tripId')].filter(Boolean).join(', ');
 
+    window.bindMapViews?.(map, () => serviceMode, () => filterInput.value.trim());
     let filterTimeout = null;
     function applySearch() {
         clearTimeout(filterTimeout);
@@ -489,7 +490,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function clearUrlFilters() {
         const url = new URLSearchParams(window.location.search);
-        ['line', 'destination', 'tripId'].forEach(key => url.delete(key));
+        ['line', 'destination', 'tripId', 'tripIds', 'tripGroups'].forEach(key => url.delete(key));
         window.history.replaceState({}, '', window.location.pathname + (url.size ? '?' + url : ''));
     }
     function setPanel(panel, button, open) {

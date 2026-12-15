@@ -55,3 +55,18 @@ test('getLinesForStop returns empty array for unknown stop', function () {
     expect($result)->toBeArray();
     expect($result)->toBeEmpty();
 });
+
+test('findNearestStops returns sorted candidates with walking estimates', function () {
+    $planner = new RoutePlanner();
+    // Pressi a San Marco: devono esserci candidati bus e/o navigazione.
+    $result = $planner->findNearestStops(45.4337, 12.3381, 6, 1200);
+
+    expect($result)->toBeArray();
+    expect($result)->not->toBeEmpty();
+    expect($result[0]['distance'])->toBeLessThanOrEqual($result[count($result) - 1]['distance']);
+    foreach ($result as $stop) {
+        expect($stop['walking_time'])->toBeGreaterThanOrEqual(1);
+        expect($stop['walking_seconds'])->toBe($stop['walking_time'] * 60);
+        expect($stop['id'])->not->toBe('');
+    }
+});

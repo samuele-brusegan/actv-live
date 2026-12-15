@@ -4,7 +4,7 @@
  * Strategia: Network-first per pagine e asset, fallback cache quando offline.
  */
 
-const CACHE_VERSION = 'v3.0-bussola';
+const CACHE_VERSION = 'v3.1-bussola';
 const STATIC_CACHE = `bussola-static-${CACHE_VERSION}`;
 const DATA_CACHE = `bussola-data-${CACHE_VERSION}`;
 const API_CACHE = `bussola-api-${CACHE_VERSION}`;
@@ -26,11 +26,19 @@ const STATIC_ASSETS = [
     '/css/stationSelector.css',
     '/css/structure/structure-stationSelector.css',
     '/css/cookie-notice.css',
-    '/css/app-shell.css',
+    '/css/app-shell.css?v=5',
+    '/js/journey.js',
+    '/js/mapViews.js',
+    '/css/profile.css',
+    '/js/profile.js',
+    '/js/alertRoutes.js',
+    '/js/favoriteRoutes.js',
     '/css/admin-shell.css',
     '/css/delayStats.css',
     '/js/utils.js',
     '/js/script-home.js',
+    '/js/lineTags.js',
+    '/svg/transit-bus.svg',
     '/js/stop.js',
     '/js/routeFinder.js',
     '/js/routeResults.js',
@@ -159,12 +167,13 @@ self.addEventListener('push', (event) => {
 // Notification click handler
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const url = event.notification.data || '/';
+    const target = new URL(event.notification.data || '/', self.location.origin);
+    const url = target.origin === self.location.origin ? target.href : self.location.origin + '/';
 
     event.waitUntil(
         self.clients.matchAll({ type: 'window' }).then((clients) => {
             for (const client of clients) {
-                if (client.url.includes(self.location.origin) && 'focus' in client) {
+                if (client.url === url && 'focus' in client) {
                     return client.focus();
                 }
             }

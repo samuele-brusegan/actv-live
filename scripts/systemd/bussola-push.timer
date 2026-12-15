@@ -1,0 +1,9 @@
+[Unit]
+Description=Notifiche Bussolà ogni minuto
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

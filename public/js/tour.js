@@ -29,16 +29,16 @@
         },
         {
             page: /^\/$/,
-            selector: '#map',
+            selector: '#home-map-toggle',
             title: actvT('js.tour.t3','La mappa'),
-            text: actvT('js.tour.t3b','Ogni pallino è una fermata: toccalo per aprire i passaggi in tempo reale.'),
+            text: actvT('home.mapHelp'),
             action: 'next'
         },
         {
             page: /^\/$/,
             selector: '.home-actions',
-            title: 'Tutto il resto',
-            text: actvT('js.tour.t4','Da qui: percorsi con cambio, orari delle linee, statistiche sui ritardi e ricerca di una corsa. Le altre funzioni sono nel menu "Altro" in basso.'),
+            title: actvT('profile.lines','Linee'),
+            text: actvT('js.tour.t4','Cerca una corsa o consulta gli orari delle linee.'),
             action: 'next'
         },
         {
@@ -59,34 +59,34 @@
         },
         {
             page: /^\/stopList$/,
-            selector: '#stations-list .station-item',
+            selector: '#all-stops-list .stop-card',
             title: actvT('js.tour.t7','Apri una fermata'),
             text: actvT('js.tour.t7b','Tocca una fermata: si apre la pagina con i prossimi passaggi.'),
             action: 'click'
         },
         {
-            page: /^\/aut\/stops\/stop$/,
+            page: /^\/(?:aut\/stops\/stop|fermata\/[^/]+)$/,
             selector: ['#passages-list > *', '#passages-list', '.section-title'],
             title: actvT('js.tour.t8','Passaggi in tempo reale'),
             text: actvT('js.tour.t8b','Qui vedi i prossimi mezzi: orario, linea, destinazione e posizione quando disponibile.'),
             action: 'next'
         },
         {
-            page: /^\/aut\/stops\/stop$/,
+            page: /^\/(?:aut\/stops\/stop|fermata\/[^/]+)$/,
             selector: '#favorite-btn',
             title: actvT('js.tour.t9','Salvala nei preferiti'),
             text: actvT('js.tour.t9b','Tocca la stella: la fermata comparirà in cima alla home.'),
             action: 'click'
         },
         {
-            page: /^\/aut\/stops\/stop$/,
+            page: /^\/(?:aut\/stops\/stop|fermata\/[^/]+)$/,
             selector: '.header-actions',
             title: actvT('js.tour.t10','Notifiche e condivisione'),
             text: actvT('js.tour.t10b','Da qui puoi attivare le notifiche sui ritardi e condividere la fermata.'),
             action: 'next'
         },
         {
-            page: /^\/aut\/stops\/stop$/,
+            page: /^\/(?:aut\/stops\/stop|fermata\/[^/]+)$/,
             selector: ['#passages-list .passage-card:not(.hidden)', '#passages-list .passage-card'],
             title: actvT('js.tour.t11','Dettaglio della corsa'),
             text: actvT('js.tour.t11b','Tocca un passaggio: si apre la pagina con tutte le fermate della corsa.'),
@@ -101,21 +101,14 @@
         },
         {
             page: /^\/trip-details$/,
-            selector: '.map-fab',
+            selector: '.trip-views a[href="#map"]',
             title: actvT('js.tour.t13','La corsa sulla mappa'),
             text: actvT('js.tour.t13b','Con questo pulsante vedi il percorso sulla mappa e la posizione del mezzo.'),
             action: 'next'
         },
         {
             page: /^\/trip-details$/,
-            selector: '#actv-more-toggle',
-            title: 'Menu "Altro"',
-            text: actvT('js.tour.t14','Le funzioni secondarie vivono qui: tocca per aprire il menu.'),
-            action: 'click'
-        },
-        {
-            page: /^\/trip-details$/,
-            selector: '.actv-more-menu a[href="/live-map"]',
+            selector: '.actv-bottom-nav a[href="/live-map"]',
             title: actvT('js.tour.t15','Bus in servizio'),
             text: actvT('js.tour.t15b','Apri la mappa live di tutti i mezzi ACTV in circolazione.'),
             action: 'click'
@@ -143,14 +136,7 @@
         },
         {
             page: /^\/live-map$/,
-            selector: '#actv-more-toggle',
-            title: 'Ancora "Altro"',
-            text: actvT('js.tour.t19','Ultima tappa: gli orari delle linee. Riapri il menu.'),
-            action: 'click'
-        },
-        {
-            page: /^\/live-map$/,
-            selector: '.actv-more-menu a[href="/line-schedule"]',
+            selector: '.map-links a[href="/line-schedule"]',
             title: actvT('js.tour.t20','Orari delle linee'),
             text: actvT('js.tour.t20b','Apri l\'orario completo di tutte le linee.'),
             action: 'click'

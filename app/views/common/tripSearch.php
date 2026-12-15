@@ -1,25 +1,4 @@
-<!DOCTYPE html>
-<html lang="<?= I18n::lang() ?>">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <?php
-        $SEO = ['title' => t('meta.tripFinder.title'), 'desc' => t('meta.tripFinder.desc')];
-        require COMMON_HTML_HEAD;
-        ?>
-        <link rel="stylesheet" href="/css/tripFinder.css">
-        <script defer src="/js/tripFinder.js"></script>
-    </head>
-    <body>
-        <header class="header-green">
-            <div>
-                <a class="back-button" href="/" aria-label="<?= te('ui.backHome') ?>">&larr;</a>
-            </div>
-            <h1 class="header-title"><?= te('tripFinder.title') ?></h1>
-            <p class="header-subtitle"><?= te('tripFinder.subtitle') ?></p>
-        </header>
-
-        <main class="trip-finder-content" id="trip-finder">
+<main class="trip-finder-content" id="trip-finder">
             <section class="finder-card" aria-labelledby="finder-title">
                 <div class="finder-card-heading">
                     <div>
@@ -101,5 +80,3 @@
                 </button>
             </section>
         </main>
-    </body>
-</html>

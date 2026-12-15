@@ -88,3 +88,14 @@ scripts/          CLI utilities for GTFS processing and DB management
 GitHub Actions (`.github/workflows/test.yml`) runs on push/PR:
 - Jest on Node 20
 - Pest on PHP 8.4
+
+## Database tunnel (dev)
+
+MySQL `actv` vive sulla VPS (`vps.brusegan.it`) e accetta solo 127.0.0.1:3306.
+Si accede tramite un container Docker `actv-db-tunnel` (immagine locale
+`actv-db-tunnel:local`, alias di rete `db-tunnel`) che tiene un forward SSH
+`0.0.0.0:3307 -> 127.0.0.1:3306` verso la VPS. `.env` usa `DB_HOST=db-tunnel`,
+`DB_PORT=3307`. La chiave è in `~/.ssh-actv-keys/oracle-vm.key` (copia di
+`~/.ssh/oracle-vm.key`). Restart: `docker restart actv-db-tunnel`.
+Se il tunnel è giù, `/api/stops` ricade sulla cache GTFS in ~5s (flag
+`data/runtime-cache/db-down.flag`, 10 min).

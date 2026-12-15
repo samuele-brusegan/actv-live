@@ -10,7 +10,7 @@
 </head>
 <body>
     <header class="header-green compact">
-        <a href="/" class="back-button" aria-label="<?= te('ui.backHome') ?>">←</a>
+        <a href="/profile" class="back-button" aria-label="<?= te('profile.title') ?>">←</a>
         <h1 class="header-title"><?= te('privacy.title') ?></h1>
         <p class="header-subtitle"><?= t('privacy.subtitle') ?></p>
     </header>
@@ -28,6 +28,8 @@
                 <li><strong>actv-*-service</strong> — <?= te('privacy.liService') ?></li>
                 <li><strong>cookie_consent_accepted</strong> — <?= te('privacy.liConsent') ?></li>
             </ul>
+            <h3><?= te('privacy.liNotif') ?></h3>
+            <p><?= te('privacy.webPush') ?></p>
             <div class="privacy-actions">
                 <button class="pv-btn pv-btn-danger" id="pv-clear-local"><?= te('privacy.delLocal') ?></button>
                 <button class="pv-btn pv-btn-ghost" id="pv-revoke-consent"><?= te('privacy.revokeConsent') ?></button>
@@ -83,6 +85,23 @@
     document.getElementById('pv-clear-local').addEventListener('click', async () => {
         const ok = await actvConfirm(<?= json_encode(t('privacy.confirmLocal')) ?>, <?= json_encode(t('privacy.delLocal')) ?>);
         if (!ok) return;
+        if (localStorage.getItem('bussola_push_opt_in') && navigator.serviceWorker) {
+            try {
+                const registration = await navigator.serviceWorker.getRegistration();
+                const sub = await registration?.pushManager?.getSubscription();
+                if (sub) {
+                    const response = await fetch('/api/web-push', {
+                        method:'POST', headers:{'Content-Type':'application/json','X-Bussola-Push':'1'},
+                        body:JSON.stringify({subscription:sub.toJSON(), stops:[], threshold:5})
+                    });
+                    if (!response.ok) throw new Error();
+                    await sub.unsubscribe();
+                }
+            } catch {
+                say(<?= json_encode(t('privacy.pushError')) ?>);
+                return;
+            }
+        }
         localStorage.clear();
         sessionStorage.clear();
         say(<?= json_encode(t('privacy.localDeleted')) ?>);

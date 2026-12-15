@@ -13,11 +13,9 @@
     <body>
         <!-- Header -->
         <div class="header-green">
-            <div style="height: 20px;">
-                <a href="/" style="color: white; text-decoration: none; font-size: 24px;">
-                    <?= getIcon('arrow_back', 24) ?>
-                </a>
-            </div>
+            <a href="/profile" class="back-button" aria-label="<?= te('profile.title') ?>">
+                <?= getIcon('arrow_back', 24) ?>
+            </a>
             <h1 class="header-title"><?= te('delay.title') ?></h1>
             <div class="header-subtitle"><?= te('delay.subtitle') ?></div>
         </div>

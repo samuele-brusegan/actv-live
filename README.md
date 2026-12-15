@@ -50,7 +50,9 @@ attivi.
 - Node.js 20.x e npm per i test JavaScript;
 - Apache con `mod_rewrite` abilitato, oppure un web server configurato per
   inoltrare le richieste non statiche a `public/index.php`;
-- `crontab` e cron attivo solo se si abilita l’aggiornamento GTFS pianificato.
+- cron per gli aggiornamenti GTFS pianificati e cron o systemd per gli avvisi Web Push.
+
+Per le **notifiche ad app chiusa** seguire la [configurazione di Web Push](docs/features/stop-details/delay-notifications.md).
 
 Su Debian/Ubuntu, una base utile è:
 

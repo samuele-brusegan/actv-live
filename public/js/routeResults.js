@@ -112,12 +112,14 @@ function getOptimizeParam() {
     return (optimize && ['time', 'transfers', 'walking'].includes(optimize)) ? optimize : null;
 }
 
-async function fetchRoutes(from, to, date, time, optimize, mode = 'all', fromService = null, toService = null) {
+async function fetchRoutes(from, to, date, time, optimize, mode = 'all', fromService = null, toService = null, fromName = null, toName = null) {
     const params = new URLSearchParams({ from, to, date, time });
     if (optimize) params.set('optimize', optimize);
     params.set('mode', mode);
     if (fromService) params.set('from_service', fromService);
     if (toService) params.set('to_service', toService);
+    if (fromName) params.set('from_name', fromName);
+    if (toName) params.set('to_name', toName);
     const cacheKey = params.toString();
 
     try {
@@ -207,14 +209,16 @@ async function performRouteSearch() {
 
         outboundRoutes = await fetchRoutes(
             fromParam, toParam, departureDate, departureTime, optimize, mode,
-            originData.service || null, destinationData.service || null
+            originData.service || null, destinationData.service || null,
+            originData.name || null, destinationData.name || null
         );
         const realtimeTasks = [enrichRoutesRealtime(outboundRoutes)];
 
         if (returnTripEnabled) {
             returnRoutes = await fetchRoutes(
                 toParam, fromParam, departureDate, returnTime, optimize, mode,
-                destinationData.service || null, originData.service || null
+                destinationData.service || null, originData.service || null,
+                destinationData.name || null, originData.name || null
             );
             realtimeTasks.push(enrichRoutesRealtime(returnRoutes));
             setupDirectionTabs();
@@ -1097,7 +1101,12 @@ function showErrorState(message) {
 
 function confirmRouteSelection(route, event) {
     if (event) event.stopPropagation();
+    const reverse = currentDirection === 'ritorno';
     localStorage.setItem('selected_route', JSON.stringify(route));
+    localStorage.setItem('selected_context', JSON.stringify({
+        origin: reverse ? destinationData : originData, destination: reverse ? originData : destinationData,
+        date: departureDate, time: reverse ? returnTime : departureTime
+    }));
     window.location.href = '/route-details';
 }
 

@@ -66,25 +66,22 @@ describe('swapStations', () => {
 });
 
 describe('searchRoutes', () => {
-    test('mostra dialog se origin è mancante', () => {
-        searchState.origin = null;
+    test.each(['origin', 'destination'])('apre direttamente il selettore per %s mancante', missing => {
+        document.body.innerHTML += '<div id="station-picker-panel"><iframe id="station-picker-frame"></iframe></div>';
+        searchState.origin = { id: '100', name: 'Stop A' };
         searchState.destination = { id: '200', name: 'Stop B' };
-
-        const alertMock = jest.fn();
-        window.actvAlert = alertMock;
+        searchState[missing] = null;
         searchRoutes();
-        expect(alertMock).toHaveBeenCalledWith('Inserisci sia la partenza che la destinazione.', 'Percorso incompleto');
-        delete window.actvAlert;
+        expect(document.getElementById('station-picker-panel').getAttribute('aria-hidden')).toBe('false');
+        expect(document.getElementById('station-picker-frame').src).toContain('type=' + missing);
     });
 
-    test('mostra dialog se destination è mancante', () => {
-        searchState.origin = { id: '100', name: 'Stop A' };
-        searchState.destination = null;
-
-        const alertMock = jest.fn();
-        window.actvAlert = alertMock;
+    test('impedisce una ricerca con la stessa fermata', () => {
+        searchState.origin = { id: '100' };
+        searchState.destination = { id: 100 };
+        window.actvAlert = jest.fn();
         searchRoutes();
-        expect(alertMock).toHaveBeenCalledWith('Inserisci sia la partenza che la destinazione.', 'Percorso incompleto');
+        expect(window.actvAlert).toHaveBeenCalledWith('Scegli una destinazione diversa dalla partenza.');
         delete window.actvAlert;
     });
 });

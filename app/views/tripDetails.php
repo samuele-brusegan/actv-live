@@ -22,11 +22,9 @@
 
     <!-- Header -->
     <div class="header-green">
-        <div style="height: 20px;">
-            <a href="javascript:history.back()" style="color: white; text-decoration: none; font-size: 24px;" aria-label="<?= te('ui.back') ?>">
-                <?= getIcon('arrow_back', 24) ?>
-            </a>
-        </div>
+        <a href="javascript:history.back()" class="back-button" aria-label="<?= te('ui.back') ?>">
+            <?= getIcon('arrow_back', 24) ?>
+        </a>
         <h1 class="visually-hidden"><?= te('meta.tripDetails.title') ?></h1>
 
             <div class="trip-header-info">
@@ -49,8 +47,16 @@
             </div>
         </div>
 
-        <!-- Main Content -->
+        <nav class="trip-views" aria-label="<?= te('meta.tripDetails.title') ?>">
+            <a href="#stops" aria-current="page"><?= te('tripDetails.stopsTab') ?></a>
+            <a href="#map"><?= te('tripDetails.mapTab') ?></a>
+        </nav>
         <div class="main-card">
+            <div class="ride-choice" hidden>
+                <label for="ride-stop"><?= te('profile.alight') ?></label>
+                <select id="ride-stop"><option value=""><?= te('profile.choose') ?></option></select>
+                <small id="push-status" role="status"></small>
+            </div>
             <div id="stops-container">
                 <div class="loading-state">
                     <div style="display: flex; flex-direction: column; align-items: center; gap: 10px;">
@@ -68,14 +74,11 @@
             </div>
         </div>
 
-        <button class="map-fab" onclick="openMap()" title="<?= te('tripDetails.seeMap') ?>" aria-controls="trip-map-dialog">
-            <?= getIcon('bus', 24) ?>
-        </button>
 
         <div id="trip-map-dialog" class="trip-map-dialog" hidden aria-label="<?= te('tripDetails.mapAria') ?>">
             <div id="trip-map"></div>
             <header class="trip-map-header">
-                <button class="trip-map-close" type="button" onclick="closeMap()" aria-label="<?= te('tripDetails.closeMap') ?>">&larr;</button>
+                <button class="trip-map-close" type="button" onclick="location.hash='stops'" aria-label="<?= te('tripDetails.closeMap') ?>">&larr;</button>
                 <div class="trip-map-heading">
                     <span id="trip-map-line" class="trip-map-line-badge">--</span>
                     <div><strong id="trip-map-title"><?= te('tripDetails.mapTitle') ?></strong><small id="trip-map-direction"><?= te('ui.loading') ?></small></div>
@@ -95,17 +98,6 @@
                     <small id="trip-map-alert-note" class="trip-map-alert-note" hidden></small>
                 </div>
             </header>
-            <section id="trip-map-stops" class="trip-map-stops">
-                <button class="trip-map-stops-header" type="button" onclick="toggleMapStops()" aria-expanded="true">
-                    <span><?= te('tripDetails.tripStops') ?></span>
-                    <span class="trip-map-stops-head-right">
-                        <span id="trip-map-stops-count" class="trip-map-stops-count"></span>
-                        <span class="trip-map-chevron">⌄</span>
-                    </span>
-                </button>
-                <div class="trip-map-stops-legend"><span class="trip-map-legend-dot visited"></span> <?= te('tripDetails.passed') ?> <span class="trip-map-legend-dot upcoming"></span> <?= te('tripDetails.upcoming') ?></div>
-                <div id="trip-map-stops-list" class="trip-map-stops-list"></div>
-            </section>
         </div>
     </body>
 </html>

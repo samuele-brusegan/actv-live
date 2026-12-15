@@ -10,7 +10,7 @@
 </head>
 <body>
     <header class="header-green compact">
-        <a href="/" class="back-button" aria-label="<?= te('ui.backHome') ?>">←</a>
+        <a href="/profile" class="back-button" aria-label="<?= te('profile.title') ?>">←</a>
         <h1 class="header-title"><?= te('credits.title') ?></h1>
         <p class="header-subtitle"><?= te('credits.subtitle') ?></p>
     </header>

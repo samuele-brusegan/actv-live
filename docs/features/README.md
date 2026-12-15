@@ -32,7 +32,7 @@ docs/features/
 ├── stop-details/              ▸ LARGE — real-time stop board
 │   ├── README.md              Overview
 │   ├── realtime-passages.md   Live passages + GTFS scheduled fallback
-│   ├── delay-notifications.md Local delay monitoring & notifications
+│   ├── delay-notifications.md Web Push and local alerts
 │   └── favorites.md           localStorage favourites
 │
 ├── live-bus-map/              ▸ LARGE — real-time fleet map
@@ -69,3 +69,5 @@ All routes are declared in [`public/routes.php`](../../public/routes.php) and di
 by [`app/Router.php`](../../app/Router.php). Page actions live in
 [`app/controllers/Controller.php`](../../app/controllers/Controller.php); JSON endpoints
 in [`app/controllers/ApiController.php`](../../app/controllers/ApiController.php).
+
+[Flussi di navigazione, Profilo e accorpamenti proposti](navigation-profile.md)
