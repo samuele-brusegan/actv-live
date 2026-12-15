@@ -46,6 +46,7 @@ let tripDetailsRefreshTimer = null;
 let tripMapVehiclePosition = null;
 let tripMapStopProgress = [];
 let tripMapVehicleSequence = null;
+let tripMapVehicleGuessed = false;
 let tripMapVehicleRefreshing = false;
 let tripMapVehicleObservedAt = null;
 let tripDetailsRefreshing = false;
@@ -1156,6 +1157,7 @@ function clearTripVehicle() {
     tripMapNearbyMarkers.clear();
     tripMapVehiclePosition = null;
     tripMapVehicleSequence = null;
+    tripMapVehicleGuessed = false;
     tripMapVehicleObservedAt = null;
     tripMapAllVehicles = [];
     tripMapProgress = null;
@@ -1299,10 +1301,14 @@ function findMapProgress(position, minimum = 0, maximum = Infinity) {
         candidates.push({ ...candidate, index });
         if (!best || candidate.distanceSquared < best.distanceSquared) best = { ...candidate, index };
     }
-    // Senza vincolo di sequenza un mezzo puo' proiettarsi su due segmenti
-    // diversi della tratta (andata/ritorno sulla stessa strada): si sceglie
-    // il candidato il cui orario previsto in quel punto e' piu' vicino a now.
-    if (best && maximum === Infinity) {
+    // Senza vincolo di sequenza il GPS puo' proiettarsi su due segmenti
+    // diversi della tratta (andata/ritorno sulla stessa strada): sul match
+    // esatto non si inventa il progresso; sul mezzo stimato si sceglie il
+    // candidato il cui orario previsto in quel punto e' piu' vicino a now.
+    if (best && maximum === Infinity && !tripMapVehicleGuessed && candidates.some(candidate =>
+        Math.abs(candidate.index + candidate.ratio - best.index - best.ratio) > 2
+        && candidate.distanceSquared <= best.distanceSquared + 15 ** 2)) return null;
+    if (best && maximum === Infinity && tripMapVehicleGuessed) {
         const rivals = candidates.filter(candidate =>
             Math.abs(candidate.index + candidate.ratio - best.index - best.ratio) > 2
             && candidate.distanceSquared <= best.distanceSquared + 15 ** 2);
@@ -1334,8 +1340,18 @@ function updateTripMapProgress(position) {
     const gtfsStop = sequenceIndex >= 0 ? state.stopsGTFS[sequenceIndex] : null;
     // Le progress sono indicizzate su tripMapStops, che puo' differire da
     // stopsGTFS (gtfs-builder deduplica le fermate consecutive uguali):
-    // la fermata va riallineata per stop_id.
-    const mapIndex = gtfsStop ? tripMapStops.findIndex(stop => mapStopId(stop) === mapStopId(gtfsStop)) : -1;
+    // la fermata va riallineata per stop_id, scegliendo l'occorrenza piu'
+    // vicina posizionalmente (sugli anelli lo stesso stop_id ricorre).
+    let mapIndex = -1;
+    if (gtfsStop) {
+        const targetId = mapStopId(gtfsStop);
+        let bestDist = Infinity;
+        tripMapStops.forEach((stop, index) => {
+            if (mapStopId(stop) !== targetId) return;
+            const dist = Math.abs(index - sequenceIndex);
+            if (dist < bestDist) { bestDist = dist; mapIndex = index; }
+        });
+    }
     const lower = mapIndex > 0 ? tripMapStopProgress[mapIndex - 1] : null;
     const upper = mapIndex >= 0 ? tripMapStopProgress[mapIndex] : null;
     const progress = findMapProgress(position, lower ? lower.index + lower.ratio : 0,
@@ -1672,6 +1688,7 @@ async function refreshTripVehicle() {
         // diverso): usarla come vincolo proietta la posizione sul segmento
         // sbagliato e azzera il progresso. Solo il match esatto la sfrutta.
         tripMapVehicleSequence = guessed ? null : vehicle.current_stop_sequence;
+        tripMapVehicleGuessed = guessed;
         tripMapVehiclePosition = { lat, lng };
         // La shape puo' non essere ancora stata caricata se la mappa non e'
         // mai stata aperta: serve per proiettare posizione e fermate.
