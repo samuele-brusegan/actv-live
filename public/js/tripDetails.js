@@ -200,7 +200,9 @@ async function unpackTripId(tripId) {
 
 /** Utility per calcolare minuti mancanti */
 function formatMinutesRemaining(timeString) {
-    if (!timeString || !timeString.includes(':')) return timeString;
+    if (!timeString || typeof timeString.includes !== 'function' || !timeString.includes(':')) {
+        return String(timeString ?? '');
+    }
 
     const now = new Date();
     const [h, m] = timeString.split(':').map(Number);
@@ -374,7 +376,7 @@ function updateHeader() {
     }
 
     if (destEl) {
-        destEl.innerText = state.destination?.replace(/\\/g, '') || 'Sconosciuta';
+        destEl.innerText = String(state.destination ?? '').replace(/\\/g, '') || 'Sconosciuta';
     }
 
     if (state.arrivalTime && timeTextEl) {
@@ -640,7 +642,7 @@ function updateTripMapHeader() {
     const lineBadge = document.getElementById('trip-map-line');
     const direction = document.getElementById('trip-map-direction');
     if (lineBadge) lineBadge.textContent = state.line || '--';
-    if (direction) direction.textContent = state.destination?.replace(/\\/g, '') || actvT('js.td.trip','Corsa ACTV');
+    if (direction) direction.textContent = String(state.destination ?? '').replace(/\\/g, '') || actvT('js.td.trip','Corsa ACTV');
 }
 
 function closeMap() {
@@ -1755,9 +1757,10 @@ function mergeStops() {
 
         const mergedItem = {
             ...gtfsStop,
-            // Se esiste JSON, prendi i dati da lì, altrimenti usa GTFS
-            arrival_time: jsonItem ? jsonItem.time : gtfsStop.arrival_time,
-            departure_time: jsonItem ? jsonItem.time : gtfsStop.departure_time,
+            // Se esiste JSON, prendi i dati da lì, altrimenti usa GTFS;
+            // un update senza orario ricade sul tempo di linea, mai undefined
+            arrival_time: jsonItem?.time ?? gtfsStop.arrival_time,
+            departure_time: jsonItem?.time ?? gtfsStop.departure_time,
             // Orario di linea preservato: il realtime sovrascrive arrival_time
             scheduled_arrival: gtfsStop.arrival_time,
             // RT dalla timeline principale (stopsJSON), distinto dall'arricchimento
@@ -1775,7 +1778,9 @@ function mergeStops() {
     // Mantieni visibili eventuali punti RT assenti dal percorso GTFS.
     state.stopsJSON.forEach((jsonItem, index) => {
         if (!usedRealtime.has(index)) {
-            merged.push({ ...jsonItem, hasRealTime: jsonItem.isRealtime !== false, hasGTFS: false });
+            // arrival_time serve a updateSingleStopInTimeline: gli item RT
+            // hanno solo .time, senza alias arriverebbe undefined.
+            merged.push({ ...jsonItem, arrival_time: jsonItem.time, hasRealTime: jsonItem.isRealtime !== false, hasGTFS: false });
         }
     });
 
@@ -2019,7 +2024,8 @@ function updateSingleStopInTimeline(stop, selectedStopIdx, domEl = null) {
     } else if (timeElapsed) {
         timeDisplay = (stop.hasRealTime ? 'Stima trascorsa · ' : 'Orario trascorso · ') + String(stop.arrival_time).substring(0, 5);
     } else if (stop.hasRealTime) {
-        timeDisplay = formatMinutesRemaining(stop.arrival_time).replace(/^(\d+)['’]$/, '$1 min');
+        timeDisplay = formatMinutesRemaining(stop.arrival_time || stop.time || '')
+            .replace(/^(\d+)['’]$/, '$1 min') || 'live';
     } else if (arrivalMin == null) {
         timeDisplay = "Info N.D.";
     } else {
