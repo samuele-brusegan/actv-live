@@ -96,7 +96,16 @@ async function fetchRealtimePassages() {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const data = await response.json();
-        return Array.isArray(data) ? data : [];
+        if (!Array.isArray(data)) return [];
+        // ACTV a volte lascia destination vuota: l'ultimo timing point è il
+        // capolinea della corsa (= headsign GTFS), quindi ricavarla da lì
+        // migliora anche il match dedup con i passaggi previsti.
+        data.forEach(p => {
+            if (!p.destination && Array.isArray(p.timingPoints) && p.timingPoints.length) {
+                p.destination = p.timingPoints[p.timingPoints.length - 1].stop || p.destination;
+            }
+        });
+        return data;
     } catch (error) {
         console.warn("Errore fetch passaggi real-time:", error);
         return null;
