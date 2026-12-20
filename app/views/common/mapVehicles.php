@@ -47,4 +47,5 @@
         <div id="bus-details-content"></div>
     </aside>
 
-    <script src="/js/liveBusMap.js"></script>
+    <script src="/js/smoothVehicleMotion.js?v=<?php echo filemtime(BASE_PATH . '/public/js/smoothVehicleMotion.js'); ?>"></script>
+    <script src="/js/liveBusMap.js?v=<?php echo filemtime(BASE_PATH . '/public/js/liveBusMap.js'); ?>"></script>

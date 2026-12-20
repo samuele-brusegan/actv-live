@@ -121,7 +121,7 @@ async function initHomeMap() {
         if (map) return map.invalidateSize();
         map = L.map('map',{fullscreenControl:{pseudoFullscreen:true}}).setView([45.4384,12.3359],12);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
-            attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19
         }).addTo(map);
         stations.forEach(s => {
             s.marker = L.circleMarker([s.lat,s.lng],{color:'#0078A8',fillOpacity:.45,radius:3,weight:1})

@@ -75,3 +75,23 @@ test('old or implausibly future positions are excluded without inventing observa
     ];
     expect(array_column(GtfsRealtime::freshVehicles($vehicles, 1000), 'vehicle_id'))->toBe(['fresh', 'unknown']);
 });
+
+test('last known vehicles are marked stale only within the fallback window', function () {
+    $dir = BASE_PATH . '/data/gtfs/realtime/test-lastknown';
+    if (!is_dir($dir)) mkdir($dir, 0775, true);
+    $file = $dir . '/vehicles.json';
+    $payload = ['vehicle_id' => 'bus-stale', 'position_timestamp' => time() - 300];
+    try {
+        file_put_contents($file, json_encode(['updated_at' => date(DATE_ATOM), 'data' => [$payload]]));
+        $freshFallback = GtfsRealtime::lastKnown('vehicles', 'test-lastknown');
+        expect($freshFallback)->toHaveCount(1)
+            ->and($freshFallback[0]['vehicle_id'])->toBe('bus-stale')
+            ->and($freshFallback[0]['stale'])->toBeTrue();
+
+        file_put_contents($file, json_encode(['updated_at' => date(DATE_ATOM, time() - 901), 'data' => [$payload]]));
+        expect(GtfsRealtime::lastKnown('vehicles', 'test-lastknown'))->toBe([]);
+    } finally {
+        if (is_file($file)) unlink($file);
+        if (is_dir($dir)) rmdir($dir);
+    }
+});

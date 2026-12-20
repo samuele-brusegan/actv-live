@@ -915,7 +915,10 @@ class ApiController {
         // La mappa ha bisogno solo delle posizioni. Il feed tripUpdates è
         // separato e può impiegare fino al timeout del download: scaricarlo
         // qui raddoppiava il tempo di risposta dell'intera mappa.
-        $vehicles = ResponseCache::remember('realtime-vehicles-navigation', 3, fn() => GtfsRealtime::read('vehicles'));
+        $vehicles = ResponseCache::remember('realtime-vehicles-navigation', 3, function () {
+            $items = GtfsRealtime::read('vehicles');
+            return $items ?: GtfsRealtime::lastKnown('vehicles');
+        });
         $vehicles = $this->filterRequestedVehicles($vehicles);
         $tripsFile = BASE_PATH . '/data/gtfs/cache/navigation/trips.json';
         $routesFile = BASE_PATH . '/data/gtfs/cache/navigation/routes.json';
@@ -988,6 +991,10 @@ class ApiController {
         require_once BASE_PATH . '/app/services/ResponseCache.php';
         $vehicles = ResponseCache::remember('realtime-vehicles-' . $service, 3, function () use ($service) {
             $items = GtfsRealtime::read('vehicles', $service);
+            // Feed fermo o irraggiungibile: servi le ultime posizioni note
+            // (marcate stale) invece di un elenco vuoto che farebbe cadere
+            // l'intera mappa sulle posizioni stimate.
+            if (!$items) $items = GtfsRealtime::lastKnown('vehicles', $service);
             $items = $this->enrichRealtimeVehicleTrips($items, $service);
             return $service === 'automobilistico' ? $this->guessBusRoutes($items) : $items;
         });
@@ -1533,7 +1540,7 @@ class ApiController {
         // ATTENZIONE: lo snap chiama un servizio esterno (OSRM) — nella vista
         // "tutte le linee" farebbe ~100 richieste HTTP seriali e l'endpoint
         // andrebbe in timeout (504). Si applica solo alle richieste filtrate.
-        if ($isFiltered) foreach ($shapes as &$shape) {
+        if ($isFiltered && ($_GET['snap'] ?? '1') !== '0') foreach ($shapes as &$shape) {
             if (($shape['service'] ?? 'automobilistico') === 'navigation') continue;
             if (!empty($shape['shape']) || count($shape['path'] ?? []) < 2) continue;
 

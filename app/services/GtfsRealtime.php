@@ -30,6 +30,26 @@ class GtfsRealtime
         }
     }
 
+    /**
+     * Ultima copia decodificata del feed, anche se datata: usata come
+     * fallback quando il feed e' irraggiungibile o pubblica solo
+     * posizioni obsolete. I veicoli restituiti sono marcati `stale`.
+     */
+    public static function lastKnown(string $kind, string $service = 'navigation', int $maxAge = 900): array
+    {
+        $cacheFile = BASE_PATH . '/data/gtfs/realtime/' . $service . '/' . $kind . '.json';
+        $cached = is_file($cacheFile) ? json_decode((string) file_get_contents($cacheFile), true) : null;
+        $updated = strtotime((string) ($cached['updated_at'] ?? ''));
+        if (!$updated || time() - $updated > $maxAge) return [];
+        $data = is_array($cached['data'] ?? null) ? $cached['data'] : [];
+        if ($kind === 'vehicles') {
+            // Posizioni di un feed fermo: il timestamp non viene falsificato,
+            // il client decide se mostrarle comunque come ultime note.
+            return array_map(static fn($vehicle) => $vehicle + ['stale' => true], $data);
+        }
+        return $data;
+    }
+
     public static function freshVehicles(array $vehicles, ?int $now = null): array
     {
         $now ??= time();

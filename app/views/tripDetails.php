@@ -14,6 +14,7 @@
         <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
         <script src="/js/tour.js"></script>
         <script src="/js/notifications.js"></script>
+        <script src="/js/smoothVehicleMotion.js?v=<?php echo filemtime(BASE_PATH . '/public/js/smoothVehicleMotion.js'); ?>"></script>
         <script type="text/javascript" src="/js/tripDetails.js?v=<?php echo filemtime(BASE_PATH . '/public/js/tripDetails.js'); ?>"></script>
         <script type="module" src="https://cdn.jsdelivr.net/npm/ldrs/dist/auto/hatch.js"></script>
     </head>

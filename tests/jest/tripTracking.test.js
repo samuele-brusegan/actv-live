@@ -1,15 +1,22 @@
 const fs = require('fs');
 const vm = require('vm');
 const source = fs.readFileSync(require.resolve('../../public/js/tripDetails'), 'utf8');
-let context;
+let context, mapMarkers, motionCalls;
 
 beforeEach(() => {
     document.body.innerHTML = '<div id="trip-map-status"></div><div class="trip-map-stops-legend"></div><div id="trip-map-stops-list"></div><span id="trip-map-stops-count"></span><div id="stops-container"></div>';
+    mapMarkers = [];
+    motionCalls = [];
     const layer = () => ({ addTo() { return this; }, bindPopup() { return this; }, setIcon: jest.fn(), setPopupContent: jest.fn(), setLatLng: jest.fn(), setLatLngs: jest.fn() });
+    const markerLayer = () => { const marker = layer(); mapMarkers.push(marker); return marker; };
     context = vm.createContext({
         document: { addEventListener() {}, getElementById: document.getElementById.bind(document), createElement: document.createElement.bind(document), querySelector: document.querySelector.bind(document) },
         Date, URLSearchParams, console, actvT, setTimeout: jest.fn(), fetch: jest.fn(),
-        L: { polyline: layer, marker: layer, divIcon: () => ({}) }
+        ACTVVehicleMotion: { createController: () => ({
+            move(marker, target) { motionCalls.push([marker, target]); marker.setLatLng(target); },
+            cancel() {}, cancelAll() {}
+        }) },
+        L: { polyline: layer, marker: markerLayer, divIcon: () => ({}) }
     });
     vm.runInContext(source, context);
     vm.runInContext(`
@@ -53,6 +60,34 @@ test('mappa e timeline condividono il progresso e lo azzerano alla perdita del G
     expect(document.getElementById('trip-map-stops-count').textContent).toBe('–/3');
     expect(document.querySelectorAll('.stop-item.passed')).toHaveLength(0);
     expect(vm.runInContext('tripMapVehiclePosition', context)).toBeNull();
+});
+
+test('riusa il marker della corsa e gli passa la nuova posizione interpolata', async () => {
+    respond([vehicle()]);
+    await refresh();
+    expect(mapMarkers).toHaveLength(1);
+    const marker = mapMarkers[0];
+    motionCalls.length = 0;
+
+    respond([vehicle({ vehicle_position: { lat: 45.001, lon: 12.016 } })]);
+    await refresh();
+
+    expect(mapMarkers).toHaveLength(1);
+    expect(motionCalls.some(([m, target]) => m === marker && target[0] === 45.001 && target[1] === 12.016)).toBe(true);
+    expect(marker.setLatLng).toHaveBeenCalledWith([45.001, 12.016]);
+});
+
+test('non interpola quando la corsa passa a un veicolo fisico diverso', async () => {
+    respond([vehicle({ vehicle_id: 'bus-a' })]);
+    await refresh();
+    const marker = mapMarkers[0];
+    motionCalls.length = 0;
+
+    respond([vehicle({ vehicle_id: 'bus-b', vehicle_position: { lat: 45.001, lon: 12.016 } })]);
+    await refresh();
+
+    expect(motionCalls).toHaveLength(0);
+    expect(marker.setLatLng).toHaveBeenCalledWith([45.001, 12.016]);
 });
 
 test('rimuove il progresso anche in caso di errore di rete', async () => {

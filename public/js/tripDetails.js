@@ -44,6 +44,7 @@ let tripMapProgress = null;
 let tripMapNextStopScrolled = false;
 let tripDetailsRefreshTimer = null;
 let tripMapVehiclePosition = null;
+let tripMapVehicleKey = null;
 let tripMapStopProgress = [];
 let tripMapVehicleSequence = null;
 let tripMapVehicleGuessed = false;
@@ -57,6 +58,27 @@ let tripAlertNear = false;
 const NEARBY_BUS_RADIUS_M = 500;
 const TRIP_TRACK_RADIUS_M = 200;
 const TRIP_ALERT_DISTANCE_KEY = 'tripMap_alertDistanceM';
+const TRIP_VEHICLE_REFRESH_INTERVAL = 10000;
+const MIN_TRIP_VEHICLE_MOTION_MS = 900;
+const instantTripVehicleMotion = {
+    move(marker, target) { marker?.setLatLng?.(target); },
+    cancel() {},
+    cancelAll() {}
+};
+const tripVehicleMotion = globalThis.ACTVVehicleMotion?.createController({ duration: TRIP_VEHICLE_REFRESH_INTERVAL }) || instantTripVehicleMotion;
+
+function tripMotionNow() {
+    return globalThis.performance?.now?.() ?? Date.now();
+}
+
+function tripMotionDeadline() {
+    return tripMotionNow() + Math.max(MIN_TRIP_VEHICLE_MOTION_MS, TRIP_VEHICLE_REFRESH_INTERVAL);
+}
+
+function updateOpenTripPopup(marker) {
+    const popup = marker?.getPopup?.();
+    if (popup?.isOpen?.()) popup.update();
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -611,7 +633,8 @@ async function openMap() {
     if (!tripMap) {
         tripMap = L.map('trip-map', { attributionControl: true }).setView([45.4384, 12.3359], 12);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            maxZoom: 19
         }).addTo(tripMap);
         // Geometria/fermate e posizione live sono indipendenti: il marker puo
         // apparire subito anche se la shape e ancora in download.
@@ -621,7 +644,7 @@ async function openMap() {
     setTimeout(() => tripMap.invalidateSize(), 0);
     void refreshTripVehicle();
     clearInterval(tripMapRefreshTimer);
-    tripMapRefreshTimer = setInterval(refreshTripVehicle, 10000);
+    tripMapRefreshTimer = setInterval(refreshTripVehicle, TRIP_VEHICLE_REFRESH_INTERVAL);
 }
 
 function updateTripMapHeader() {
@@ -914,7 +937,7 @@ function ensureTripGeometry() {
         const geometry = Array.isArray(tripMapShape.shape) && tripMapShape.shape.length > 1 ? tripMapShape.shape : tripMapShape.path;
         const points = (geometry || []).map(point => [Number(point.lat), Number(point.lng)]).filter(point => point.every(Number.isFinite));
         if (points.length < 2) throw new Error(actvT('js.td.noTrack','Traccia non disponibile'));
-        tripMapGeometry = points;
+        tripMapGeometry = (globalThis.ACTVVehicleMotion?.cleanRoute?.(points) || points).map(point => Array.isArray(point) ? point : [point.lat, point.lng]);
         const stops = Array.isArray(tripMapShape.path) ? tripMapShape.path : state.stopsGTFS;
         tripMapStops = stops || [];
         tripMapStopProgress = projectOrderedMapStops(tripMapStops, tripMapGeometry);
@@ -1135,6 +1158,11 @@ function selectMatchingTripTimingPoints(results, requestedTripId, context = null
     return [];
 }
 
+function tripVehicleKey(vehicle) {
+    const id = vehicle?.vehicle_id || vehicle?.entity_id || vehicle?.trip_id || vehicle?.trip_id_rt;
+    return id == null ? null : String(id);
+}
+
 function vehicleHasLivePosition(vehicle, now = Date.now() / 1000) {
     return vehicle.vehicle_position?.lat != null && vehicle.vehicle_position?.lon != null
         && Number.isFinite(Number(vehicle.vehicle_position.lat)) && Number.isFinite(Number(vehicle.vehicle_position.lon))
@@ -1151,11 +1179,15 @@ function selectTripVehicle(vehicles, tripId, now = Date.now() / 1000) {
 }
 
 function clearTripVehicle() {
-    if (tripMapVehicleMarker) tripMap?.removeLayer(tripMapVehicleMarker);
+    if (tripMapVehicleMarker) {
+        tripVehicleMotion.cancel(tripMapVehicleMarker);
+        tripMap?.removeLayer(tripMapVehicleMarker);
+    }
     tripMapVehicleMarker = null;
-    tripMapNearbyMarkers.forEach(marker => tripMap?.removeLayer(marker));
+    tripMapNearbyMarkers.forEach(marker => { tripVehicleMotion.cancel(marker); tripMap?.removeLayer(marker); });
     tripMapNearbyMarkers.clear();
     tripMapVehiclePosition = null;
+    tripMapVehicleKey = null;
     tripMapVehicleSequence = null;
     tripMapVehicleGuessed = false;
     tripMapVehicleObservedAt = null;
@@ -1420,7 +1452,7 @@ function startTripMapUserLocation() {
  *  impostato dall'API entro NEARBY_BUS_RADIUS_M metri). Con showAll=true la
  *  stessa funzione disegna tutti i mezzi attivi, usata come fallback quando
  *  il mezzo della corsa non viene trovato. */
-function updateNearbyVehicleMarkers(nearby, showAll = false) {
+function updateNearbyVehicleMarkers(nearby, showAll = false, motionDeadline = null) {
     if (!tripMap) return;
     const seen = new Set();
     (nearby || []).forEach(vehicle => {
@@ -1447,7 +1479,8 @@ function updateNearbyVehicleMarkers(nearby, showAll = false) {
             + (relation ? `<br>${relation}` : '');
         const existing = tripMapNearbyMarkers.get(key);
         if (existing) {
-            existing.setLatLng([lat, lng]);
+            if (motionDeadline) tripVehicleMotion.move(existing, [lat, lng], { deadline: motionDeadline, onFrame: () => updateOpenTripPopup(existing) });
+            else existing.setLatLng([lat, lng]);
             existing.setIcon(icon);
             existing.setPopupContent(popup);
         } else {
@@ -1456,6 +1489,7 @@ function updateNearbyVehicleMarkers(nearby, showAll = false) {
     });
     tripMapNearbyMarkers.forEach((marker, key) => {
         if (!seen.has(key)) {
+            tripVehicleMotion.cancel(marker);
             tripMap.removeLayer(marker);
             tripMapNearbyMarkers.delete(key);
         }
@@ -1672,17 +1706,21 @@ async function refreshTripVehicle() {
             diag(`Mezzo identificato: ${vehicle.vehicle_label || vehicle.vehicle_id || '?'} (match esatto)`);
         }
         const lat = Number(vehicle?.vehicle_position?.lat), lng = Number(vehicle?.vehicle_position?.lon);
+        const motionDeadline = tripMotionDeadline();
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
             clearTripVehicle();
             tripMapAllVehicles = shownVehicles || [];
-            updateNearbyVehicleMarkers(tripMapAllVehicles, true);
+            updateNearbyVehicleMarkers(tripMapAllVehicles, true, motionDeadline);
             if (status) status.innerHTML = `<span class="trip-map-live-dot offline"></span>${tripMapAllVehicles.length
                 ? actvT('js.td.noVehicleAll', 'Mezzo non rilevato — {count} mezzi attivi vicino alla tratta', { count: tripMapAllVehicles.length })
                 : actvT('js.td.noVehicle', 'Nessun mezzo attivo rilevato su questa corsa')}`;
             return;
         }
         tripMapAllVehicles = guessed ? shownVehicles : [];
-        updateNearbyVehicleMarkers(guessed ? shownVehicles : vehicles.filter(item => item.nearby === true), guessed);
+        updateNearbyVehicleMarkers(guessed ? shownVehicles : vehicles.filter(item => item.nearby === true), guessed, motionDeadline);
+        const vehicleKey = tripVehicleKey(vehicle);
+        const sameVehicle = vehicleKey != null && tripMapVehicleKey === vehicleKey;
+        tripMapVehicleKey = vehicleKey;
         tripMapVehicleObservedAt = vehicle.position_timestamp ?? Date.now() / 1000;
         // Per il mezzo stimato la sequenza appartiene alla sua corsa (trip_id
         // diverso): usarla come vincolo proietta la posizione sul segmento
@@ -1706,7 +1744,11 @@ async function refreshTripVehicle() {
             if (!tripMapVehicleMarker) {
                 tripMapVehicleMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(tripMap).bindPopup(popup);
             } else {
-                tripMapVehicleMarker.setLatLng([lat, lng]);
+                if (sameVehicle) tripVehicleMotion.move(tripMapVehicleMarker, [lat, lng], { deadline: motionDeadline, geometry: guessed || !tripMapShape?.shape?.length ? null : tripMapGeometry, requireGeometry: state.service !== 'navigation', onFrame: () => updateOpenTripPopup(tripMapVehicleMarker) });
+                else {
+                    tripVehicleMotion.cancel(tripMapVehicleMarker);
+                    tripMapVehicleMarker.setLatLng([lat, lng]);
+                }
                 tripMapVehicleMarker.setIcon(icon);
                 tripMapVehicleMarker.setPopupContent(popup);
             }

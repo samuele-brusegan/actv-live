@@ -36,7 +36,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Layer mappa (OpenStreetMap)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19
     }).addTo(map);
 
     // Palette desaturata: leggibile sia sulle tile chiare sia: leggibile sia sulle tile chiare sia
@@ -263,8 +264,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Preferisci la "shape" snappata sulle strade (come la live-map);
                 // se assente (es. vista "tutte le linee") usa i segmenti tra fermate.
                 const hasRoadShape = Array.isArray(shape.shape) && shape.shape.length > 1;
+                const roadShape = hasRoadShape ? (globalThis.ACTVVehicleMotion?.cleanRoute?.(shape.shape) || shape.shape) : [];
                 const latlngs = hasRoadShape
-                    ? shape.shape.map(p => [p.lat, p.lng])
+                    ? roadShape.map(p => [p.lat, p.lng])
                     : (shape.path || []).map(p => [p.lat, p.lng]);
                 const validPoints = latlngs.map(([lat, lng]) => [Number(lat), Number(lng)])
                     .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180);

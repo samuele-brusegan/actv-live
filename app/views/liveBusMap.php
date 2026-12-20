@@ -13,9 +13,11 @@
     require COMMON_HTML_HEAD;
     ?>
     <?php $lines = ($_GET['view'] ?? '') === 'lines'; ?>
-    <link rel="stylesheet" href="/css/<?= $lines ? 'linesMap' : 'liveBusMap' ?>.css">
+    <?php $mapStylesheet = $lines ? '/css/linesMap.css' : '/css/liveBusMap.css'; ?>
+    <link rel="stylesheet" href="<?= $mapStylesheet ?>?v=<?= filemtime(BASE_PATH . '/public' . $mapStylesheet) ?>">
     <script src="/js/mapViews.js"></script>
     <?php if ($lines): ?>
+        <script src="/js/smoothVehicleMotion.js?v=<?= filemtime(BASE_PATH . '/public/js/smoothVehicleMotion.js') ?>"></script>
         <script src="/js/mapRouteLanes.js"></script>
         <script defer src="/js/linesMap.js"></script>
     <?php else: ?>
