@@ -239,9 +239,7 @@ async function unpackTripId(tripId) {
 
 /** Utility per calcolare minuti mancanti */
 function formatMinutesRemaining(timeString) {
-    if (!timeString || typeof timeString.includes !== 'function' || !timeString.includes(':')) {
-        return String(timeString ?? '');
-    }
+    if (!timeString || !timeString.includes(':')) return timeString;
 
     const now = new Date();
     const [h, m] = timeString.split(':').map(Number);

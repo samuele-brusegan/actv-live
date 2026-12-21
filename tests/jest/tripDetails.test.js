@@ -35,6 +35,7 @@ describe('realtime delle fermate precedenti', () => {
         state.lineFull = '31H_UM';
         state.currentStopId = '1270';
         state.stopsJSON = tail;
+        state.rtTimelineSource = 'passages';
         const outward = { stop_id: '258', data_url: '258-1258-web-aut', arrival_time: '23:31' };
         const inward = { stop_id: '1258', data_url: '258-1258-web-aut', arrival_time: '23:38' };
         state.mergedStops = [outward, { stop_id: '3568', rtTimeline: true, arrival_time: "1'" }, inward, { stop_id: '1270' }];
@@ -103,6 +104,7 @@ describe('realtime delle fermate precedenti', () => {
         state.currentStopId = '611';
         state.lineFull = '6_UM';
         state.stopsJSON = timeline;
+        state.rtTimelineSource = 'passages';
         const previous = { stop_id: '508', data_url: '508-web-aut', arrival_time: '23:10' };
         state.mergedStops = [previous, { stop_id: '611' }];
         try {
@@ -123,6 +125,7 @@ describe('realtime delle fermate precedenti', () => {
         state.currentStopId = '611';
         state.lineFull = '6_UM';
         state.stopsJSON = timeline;
+        state.rtTimelineSource = 'passages';
         const previous = { stop_id: '508', stop_name: 'VENEZIA', data_url: '508-web-aut', arrival_time: '23:10', hasGTFS: true };
         state.mergedStops = [previous,
             { stop_id: '1392', data_url: '392-1392-web-aut', rtTimeline: true },
