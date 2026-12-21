@@ -14,20 +14,23 @@ let FAV_DESTINATION = null;
 
 window.addEventListener('DOMContentLoaded', () => {
     try {
-        const routeData = localStorage.getItem('selected_route');
-        const originData = localStorage.getItem('route_origin');
-        const destinationData = localStorage.getItem('route_destination');
-        const dateStr = localStorage.getItem('route_departure_date');
-
-        if (!routeData) {
-            console.warn("${actvT('js.rd.noCache','Nessun percorso in cache. Ritorno al cercapercorsi.')}");
-            window.location.href = '/route-finder';
+        const active = new URLSearchParams(location.search).has('active');
+        const context = active ? Journey.read() : JSON.parse(localStorage.getItem('selected_context') || '{}');
+        const route = active ? context?.route : JSON.parse(localStorage.getItem('selected_route'));
+        if (!route) {
+            location.replace(active ? '/' : '/route-finder');
             return;
         }
-
-        const route = JSON.parse(routeData);
-        const origin = originData ? JSON.parse(originData) : { name: 'Partenza' };
-        const destination = destinationData ? JSON.parse(destinationData) : { name: 'Destinazione' };
+        const origin = context.origin || JSON.parse(localStorage.getItem('route_origin')) || { name: 'Partenza' };
+        const destination = context.destination || JSON.parse(localStorage.getItem('route_destination')) || { name: 'Destinazione' };
+        const dateStr = context.date || localStorage.getItem('route_departure_date');
+        const start = document.getElementById('journey-start');
+        start.hidden = !route.legs?.length;
+        if (active) start.textContent = actvT('flow.active','Viaggio in corso');
+        start.onclick = () => {
+            if (!active) Journey.start({route, origin, destination, date: dateStr, time: context.time});
+            location.assign('/');
+        };
 
         CURRENT_ROUTE = route;
         FAV_ORIGIN = origin;
@@ -41,7 +44,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const durationEl = document.getElementById('route-duration');
 
         if (dateEl) dateEl.textContent = formatItalianDate(dateStr);
-        if (durationEl) durationEl.innerHTML = `${getClockIcon()} ${formatRouteDuration(route)}`;
+        if (durationEl) durationEl.innerHTML = `${getClockIcon()} ${formatRouteDuration(route, context.time)}`;
 
         renderRouteTimeline(route, origin, destination);
 
@@ -95,13 +98,13 @@ function routeDurationText(minutes) {
     return parts.join(' ');
 }
 
-function formatRouteDuration(route) {
+function formatRouteDuration(route, time) {
     const legs = routeTransitLegs(route);
     if (!legs.length) return routeDurationText(route?.duration || 0);
     const start = routeTimeMinutes(legs[0].departure_time);
     let end = routeTimeMinutes(legs[legs.length - 1].arrival_time);
     while (end < start) end += 1440;
-    const requested = routeTimeMinutes(localStorage.getItem('route_departure_time'));
+    const requested = routeTimeMinutes(time || localStorage.getItem('route_departure_time'));
     let waiting = start - requested + (Number(route.day_offset) || 0) * 1440;
     if (waiting < 0) waiting += 1440;
     return `${routeDurationText(end - start)} (${routeDurationText(waiting)} da ora)`;
@@ -193,7 +196,7 @@ function renderLeg(leg, index, total, finalDest) {
 
     const connectorInfo = isWalking
         ? `${actvT('js.rd.walk','Cammina per')} ${Math.round(leg.duration || 0)} min${leg.distance ? ` (${leg.distance} m)` : ''}`
-        : `${actvT('linesMap.byLine','Linea')} <strong>${badge.name}</strong> &middot; ${leg.stops_count} ${actvT('js.stop.stopN','fermate')}`;
+        : `${actvT('linesMap.byLine','Linea')} <strong>${badge.name}</strong> &middot; ${leg.stops_count ?? '–'} ${actvT('js.stop.stopN','fermate')}`;
 
     html += `
         <div class="timeline-connector">

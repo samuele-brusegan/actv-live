@@ -463,4 +463,35 @@ describe('selectMatchingTripTimingPoints', () => {
 
         warn.mockRestore();
     });
+
+    test('associa la stessa corsa quando cambia solo il prefisso feed', () => {
+        state.stopsGTFS = [{ stop_name: 'Alfa' }, { stop_name: 'Beta' }];
+        const points = [{ stop: 'Alfa', time: '10:00' }, { stop: 'Beta', time: '10:05' }];
+        expect(selectMatchingTripTimingPoints([
+            { calculatedTripId: 'AUT_ACTV_800_29893', timingPoints: points }
+        ], 'AUT_LLACTV_800_29893')).toBe(points);
+        state.stopsGTFS = [];
+    });
+
+    test('non associa corse di release diverse anche con sequenza identica', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        state.stopsGTFS = [{ stop_name: 'Alfa' }, { stop_name: 'Beta' }];
+        const points = [{ stop: 'Alfa', time: '10:00' }, { stop: 'Beta', time: '10:05' }];
+        try {
+            expect(selectMatchingTripTimingPoints([
+                { calculatedTripId: 'AUT_ACTV_800_29893', timingPoints: points }
+            ], 'AUT_ACTV_794_29893')).toEqual([]);
+        } finally { warn.mockRestore(); state.stopsGTFS = []; }
+    });
+
+    test('rifiuta il candidato release+sequenza che non aderisce alle fermate GTFS', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        state.stopsGTFS = [{ stop_name: 'Alfa' }, { stop_name: 'Beta' }, { stop_name: 'Gamma' }];
+        const offTrack = [{ stop: 'Gamma', time: '10:00' }, { stop: 'Alfa', time: '10:05' }];
+        try {
+            expect(selectMatchingTripTimingPoints([
+                { calculatedTripId: 'AUT_ACTV_800_29893', timingPoints: offTrack }
+            ], 'AUT_LLACTV_800_29893')).toEqual([]);
+        } finally { warn.mockRestore(); state.stopsGTFS = []; }
+    });
 });

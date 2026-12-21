@@ -14,7 +14,7 @@ function linesMapRequests(params, service) {
     return services.flatMap(serviceName => (trips.length || !lines.length ? [null] : lines).map(line => {
         const request = new URLSearchParams(params);
         request.set('service', serviceName);
-        ['line', 'tripId', 'trip_id', 'tripIds', 'cache'].forEach(key => request.delete(key));
+        ['line', 'tripId', 'trip_id', 'tripIds', 'cache', 'view', 'center'].forEach(key => request.delete(key));
         if (trips.length) request.set('tripIds', trips.join(','));
         else if (line) request.set('line', line);
         if (!trips.length && !line && params.get('showStops') !== '1') request.set('cache', '1');
@@ -36,7 +36,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Layer mappa (OpenStreetMap)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19
     }).addTo(map);
 
     // Palette desaturata: leggibile sia sulle tile chiare sia: leggibile sia sulle tile chiare sia
@@ -49,8 +50,9 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
 
     const currentParams = () => new URLSearchParams(window.location.search);
-    const initialService = currentParams().get('service') || localStorage.getItem('actv-lines-map-service');
+    const initialService = currentParams().get('service') || localStorage.getItem('actv-live-map-service') || localStorage.getItem('actv-lines-map-service');
     let service = ['navigation', 'automobilistico'].includes(initialService) ? initialService : 'all';
+    let retainView = window.bindMapViews?.(map, () => service);
     const serviceButtons = document.querySelectorAll('.service-switch-btn');
     const filterButton = document.getElementById('btn-lines-filters');
     const filterPanel = document.getElementById('lines-filters-panel');
@@ -116,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
         service = service === 'all'
             ? (button.dataset.service === 'navigation' ? 'automobilistico' : 'navigation')
             : service === button.dataset.service ? service : 'all';
-        localStorage.setItem('actv-lines-map-service', service);
+        localStorage.setItem('actv-live-map-service', service === 'all' ? 'both' : service);
         applyParams(currentParams());
     }));
     filterButton.addEventListener('click', () => {
@@ -222,7 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     throw new Error(actvT('js.lm.badData','Il server ha restituito dati non validi'));
                 }
                 if (!Array.isArray(shapes)) throw new Error(shapes?.error || actvT('js.lm.badFmt','Formato dati linee non valido'));
-                return shapes;
+                return shapes.map(shape => ({service: params.get("service"), ...shape}));
             });
             const shapeSets = await Promise.all(requests);
             if (controller.signal.aborted) return;
@@ -262,8 +264,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Preferisci la "shape" snappata sulle strade (come la live-map);
                 // se assente (es. vista "tutte le linee") usa i segmenti tra fermate.
                 const hasRoadShape = Array.isArray(shape.shape) && shape.shape.length > 1;
+                const roadShape = hasRoadShape ? (globalThis.ACTVVehicleMotion?.cleanRoute?.(shape.shape) || shape.shape) : [];
                 const latlngs = hasRoadShape
-                    ? shape.shape.map(p => [p.lat, p.lng])
+                    ? roadShape.map(p => [p.lat, p.lng])
                     : (shape.path || []).map(p => [p.lat, p.lng]);
                 const validPoints = latlngs.map(([lat, lng]) => [Number(lat), Number(lng)])
                     .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180);
@@ -371,7 +374,8 @@ document.addEventListener('DOMContentLoaded', () => {
             drawnStops.forEach(stop => stop.bringToFront());
 
             // Zooma sull'area interessata
-            if (bounds) {
+            if (retainView) retainView = false;
+            else if (bounds) {
                 map.fitBounds(bounds, { padding: [50, 50] });
             }
 

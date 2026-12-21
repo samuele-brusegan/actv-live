@@ -25,7 +25,7 @@ function protobufField(int $number, int $wire, string $value): string
 test('gtfs realtime decodes trip updates stop payloads without type errors', function () {
     $timeEvent = protobufField(1, 0, protobufVarint(120));
     $arrival = protobufField(2, 2, $timeEvent);
-    $stopUpdate = protobufField(4, 2, $arrival);
+    $stopUpdate = protobufField(2, 2, $arrival . protobufField(4, 2, "6072"));
     $trip = protobufField(1, 2, 'trip-test') . protobufField(5, 2, 'route-test');
     $tripUpdate = protobufField(1, 2, $trip) . $stopUpdate;
     $entity = protobufField(3, 2, $tripUpdate);
@@ -36,6 +36,7 @@ test('gtfs realtime decodes trip updates stop payloads without type errors', fun
     expect($decoded)->toHaveCount(1)
         ->and($decoded[0]['trip_id'])->toBe('trip-test')
         ->and($decoded[0]['route_id'])->toBe('route-test')
+        ->and($decoded[0]['predictions'][0]['id'])->toBe('6072')
         ->and($decoded[0]['delay_seconds'])->toBe(120)
         ->and($decoded[0]['status'])->toBe('delayed');
 });
@@ -73,4 +74,24 @@ test('old or implausibly future positions are excluded without inventing observa
         ['vehicle_id'=>'unknown', 'position_timestamp'=>null],
     ];
     expect(array_column(GtfsRealtime::freshVehicles($vehicles, 1000), 'vehicle_id'))->toBe(['fresh', 'unknown']);
+});
+
+test('last known vehicles are marked stale only within the fallback window', function () {
+    $dir = BASE_PATH . '/data/gtfs/realtime/test-lastknown';
+    if (!is_dir($dir)) mkdir($dir, 0775, true);
+    $file = $dir . '/vehicles.json';
+    $payload = ['vehicle_id' => 'bus-stale', 'position_timestamp' => time() - 300];
+    try {
+        file_put_contents($file, json_encode(['updated_at' => date(DATE_ATOM), 'data' => [$payload]]));
+        $freshFallback = GtfsRealtime::lastKnown('vehicles', 'test-lastknown');
+        expect($freshFallback)->toHaveCount(1)
+            ->and($freshFallback[0]['vehicle_id'])->toBe('bus-stale')
+            ->and($freshFallback[0]['stale'])->toBeTrue();
+
+        file_put_contents($file, json_encode(['updated_at' => date(DATE_ATOM, time() - 901), 'data' => [$payload]]));
+        expect(GtfsRealtime::lastKnown('vehicles', 'test-lastknown'))->toBe([]);
+    } finally {
+        if (is_file($file)) unlink($file);
+        if (is_dir($dir)) rmdir($dir);
+    }
 });

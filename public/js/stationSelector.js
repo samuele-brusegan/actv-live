@@ -7,9 +7,46 @@ let selectedStop = null;
 const urlParams = new URLSearchParams(window.location.search);
 const selectionType = urlParams.get('type') ?? 'origin'; // 'origin' o 'destination'
 
+const browsingStops = window.location.pathname?.replace(/\/$/, '') === '/stopList';
 let allStops = [];
+let nearby = null;
+const zoneOf = stop => stop.name.trim().split(/\s+/)[0].toLocaleLowerCase('it').replace(/^./, c => c.toUpperCase());
+function initStopTools() {
+    const zone = document.getElementById('stop-zone');
+    const near = document.getElementById('stop-near');
+    const status = document.getElementById('stop-status');
+    for (const name of [...new Set(allStops.map(zoneOf))].sort((a,b) => a.localeCompare(b,'it'))) {
+        zone.add(new Option(name,name));
+    }
+    zone.onchange = filterStops;
+    near.onclick = () => {
+        if (nearby) {
+            nearby = null;
+            near.setAttribute('aria-pressed','false');
+            filterStops();
+            return;
+        }
+        near.disabled = true;
+        status.textContent = actvT('flow.locating','Cerco la posizione…');
+        const fail = () => {
+            near.disabled = false;
+            status.textContent = actvT('flow.noLocation','Posizione non disponibile. Controlla i permessi.');
+        };
+        if (!navigator.geolocation) return fail();
+        navigator.geolocation.getCurrentPosition(({coords}) => {
+            near.disabled = false;
+            status.textContent = '';
+            nearby = coords;
+            near.setAttribute('aria-pressed','true');
+            filterStops();
+        }, fail, {timeout: 10000, maximumAge: 60000});
+    };
+    filterStops();
+}
 let addressResults = [];
 let debounceTimer;
+let addressAbortController = null;
+const geocodeCache = new Map();
 
 /**
  * Caricamento e Dati
@@ -21,7 +58,7 @@ async function loadStops() {
     renderFavorites();
     renderRecent();
     try {
-        const response = await fetch('/api/stops', { cache: 'no-store' });
+        const response = await fetch('/api/stops?lines=1', { cache: 'no-store' });
         if (!response.ok) throw new Error(actvT('js.sel.noCatalog','Catalogo locale non disponibile'));
         const responseText = await response.text();
         let data;
@@ -45,6 +82,7 @@ async function loadStops() {
             console.warn('Catalogo Navigazione non disponibile:', waterError);
         }
         if (!sourceStops.length) sourceStops = await fetchExternalStops();
+        if (!sourceStops.length) throw new Error('Catalogo vuoto');
 
         // Mappa per raggruppare fermate con lo stesso nome
         const stopsMap = new Map();
@@ -57,11 +95,15 @@ async function loadStops() {
             if (!stopId) return;
 
             if (stopsMap.has(normalizedName)) {
-                stopsMap.get(normalizedName).ids.push(stopId);
+                Object.assign(stopsMap.get(normalizedName).lineTags,stop.lineTags);
+                for (const line of stop.lines || []) stopsMap.get(normalizedName).lines.add(line);
+                if (!stopsMap.get(normalizedName).ids.includes(stopId)) stopsMap.get(normalizedName).ids.push(stopId);
                 const service = stop.service || 'automobilistico';
                 if (!stopsMap.get(normalizedName).services.includes(service)) stopsMap.get(normalizedName).services.push(service);
             } else {
                 stopsMap.set(normalizedName, {
+                    lineTags: {...stop.lineTags},
+                    lines: new Set(stop.lines || []),
                     ids: [stopId],
                     name: cleanName,
                     lat: stop.stop_lat,
@@ -75,6 +117,10 @@ async function loadStops() {
         allStops = Array.from(stopsMap.values()).map(stop => ({
             id: stop.ids[0],
             ids: stop.ids,
+            services: stop.services,
+            service: stop.services[0],
+            lineTags: stop.lineTags,
+            lines: [...stop.lines],
             name: stop.name,
             lat: stop.lat,
             lng: stop.lng,
@@ -83,18 +129,20 @@ async function loadStops() {
 
         const allStopsSection = document.getElementById('all-stops-section');
         if (allStopsSection) allStopsSection.style.display = allStops.length ? 'block' : 'none';
-        renderAllResults(allStops, [], [], true);
+        initStopTools();
     } catch (error) {
         console.error('Errore nel caricamento delle fermate:', error);
         try {
             const fallbackStops = await fetchExternalStops();
+            if (!fallbackStops.length) throw new Error('Catalogo vuoto');
             if (fallbackStops.length) {
-                allStops = fallbackStops;
+                allStops = fallbackStops.map(s => ({...s,lat:s.stop_lat,lng:s.stop_lon}));
                 const allStopsSection = document.getElementById('all-stops-section');
                 if (allStopsSection) allStopsSection.style.display = 'block';
-                renderAllResults(allStops, [], [], true);
+                initStopTools();
             }
         } catch (fallbackError) {
+            document.getElementById('stop-status').textContent = actvT('js.tf.noStops','Fermate non disponibili');
             console.error('Fallback fermate non disponibile:', fallbackError);
         }
     }
@@ -127,7 +175,7 @@ async function fetchExternalStops() {
  */
 
 function renderFavorites() {
-    const favorites = readStoredArray('favorite_stops');
+    const favorites = readStoredArray('favorite_stops').filter(s => s?.name && (!browsingStops || s.type !== 'address'));
     const container = document.getElementById('favorites-list');
     if (!container) return;
 
@@ -137,7 +185,7 @@ function renderFavorites() {
 }
 
 function renderRecent() {
-    const recent = readStoredArray('recent_stops').filter(Boolean);
+    const recent = readStoredArray('recent_stops').filter(s => s && (!browsingStops || s.type !== 'address'));
     const container = document.getElementById('recent-list');
     if (!container) return;
 
@@ -146,48 +194,28 @@ function renderRecent() {
     if (section) section.style.display = recent.length ? 'block' : 'none';
 }
 
+function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 /** Genera l'HTML per una card fermata o indirizzo */
 function createStopCardHTML(stop, isFavorite) {
     if (!stop) return '';
 
-    // Caso Indirizzo (da Nominatim)
-    if (stop.type === 'address') {
-        const displayName = stop.parsedName || stop.name;
-        // Escaping per l'attributo onclick
-        const stopJson = JSON.stringify(stop).replace(/'/g, "&#39;");
-
-        return `
-            <div class="stop-card" onclick='handleAddressSelection(${stopJson}, this)'>
-                <div class="stop-icon address-icon">📍</div>
-                <div class="stop-content">
-                    <div class="stop-name">${displayName}</div>
-                    <div class="stop-meta">Indirizzo</div>
-                </div>
-            </div>`;
-    }
-
-    // Caso Fermata (da GTFS)
-    let displayName = stop.name;
-    if (displayName.includes("web")) {
-        displayName = displayName.replace("web-aut", "").replace("web", "").trim();
-    }
-
-    // Utilizza il componente globale StopCard se disponibile
-    if (typeof StopCard !== 'undefined') {
-        return StopCard.create(stop, {
-            isFavorite: isFavorite,
-            onClick: handleStopSelection,
-            showIds: true
-        });
-    }
-
-    return `<div class="stop-card" onclick='handleStopSelection(${JSON.stringify(stop).replace(/'/g, "&#39;")}, this)'>
-                <div class="stop-icon">🚏</div>
-                <div class="stop-content">
-                    <div class="stop-name">${displayName}</div>
-                    <div class="stop-meta">${(stop.services || []).includes('navigation') ? actvT('js.sel.busNav','Bus + Navigazione') : 'Bus'}</div>
-                </div>
-            </div>`;
+    const address = stop.type === 'address';
+    const name = address ? stop.parsedName || stop.name : stop.name.replace(/web-aut|web/g,'').trim();
+    const services = (stop.services || [stop.service]).map(s => s === 'navigation' ? actvT('ui.vaporetti','Vaporetti') : 'Bus');
+    const lines = (Array.isArray(stop.lines) ? stop.lines : []).map(line => line?.alias || line).slice(0,6).join(', ');
+    const badges = !address && lines && stop.service !== 'navigation' ? stopLineTags(stop,6) : '';
+    const meta = address ? [actvT('js.sel.address','Indirizzo'),stop.locality] :
+        [services.join(' + ') + (lines && !badges ? ' ' + lines : ''), (stop.ids || [stop.id]).join(' · '), stop.meters != null ? stop.meters + ' m' : ''];
+    const handler = address ? 'handleAddressSelection' : 'handleStopSelection';
+    return '<button type="button" class="stop-card" data-stop="' + escapeHtml(JSON.stringify(stop)) +
+        '" onclick="' + handler + '(JSON.parse(this.dataset.stop),this)">' +
+        (address ? '📍' : isFavorite ? '★' : '') + '<div class="stop-content"><div class="stop-name">' +
+        escapeHtml(name) + '</div>' + badges + '<div class="stop-meta">' + escapeHtml(meta.filter(Boolean).join(' · ')) +
+        '</div></div></button>';
 }
 
 /**
@@ -195,6 +223,11 @@ function createStopCardHTML(stop, isFavorite) {
  */
 
 function handleStopSelection(stop, element) {
+    if (browsingStops) {
+        addToRecent(stop);
+        location.assign(actvStopUrl(stop.name));
+        return;
+    }
     selectedStop = { ...stop, type: 'stop' };
     updateActiveUI(element);
     addToRecent(selectedStop);
@@ -221,7 +254,7 @@ function updateActiveUI(element) {
 /** Aggiunge una fermata alla cronologia locale */
 function addToRecent(stop) {
     if (!stop) return;
-    let recent = JSON.parse(localStorage.getItem('recent_stops') || '[]').filter(Boolean);
+    let recent = readStoredArray('recent_stops').filter(Boolean);
 
     // Rimuove eventuali duplicati
     recent = recent.filter(s => {
@@ -325,11 +358,28 @@ function filterStops() {
     const recentSection = document.getElementById('recent-section');
     const allStopsSection = document.getElementById('all-stops-section');
 
+    const zone = document.getElementById('stop-zone').value;
+    if (zone || nearby) {
+        clearTimeout(debounceTimer);
+        addressAbortController?.abort();
+        favoritesSection.style.display = recentSection.style.display = 'none';
+        allStopsSection.style.display = 'block';
+        let stops = query ? computeLocalResults(query).filteredLocalStops : allStops;
+        if (zone) stops = stops.filter(stop => zoneOf(stop) === zone);
+        if (nearby) {
+            stops = stops.filter(s => Number(s.lat) && Number(s.lng)).map(s => ({
+                ...s, meters: Math.round(111195 * Math.hypot(s.lat - nearby.latitude,
+                    (s.lng - nearby.longitude) * Math.cos(nearby.latitude * Math.PI / 180)))
+            })).sort((a,b) => a.meters - b.meters);
+        }
+        renderAllResults(stops);
+        return;
+    }
     if (query.length === 0) {
         renderFavorites();
         renderRecent();
         if (allStopsSection) allStopsSection.style.display = allStops.length ? 'block' : 'none';
-        renderAllResults(allStops, [], [], true);
+        renderAllResults(allStops);
         return;
     }
 
@@ -337,18 +387,34 @@ function filterStops() {
     if (recentSection) recentSection.style.display = 'none';
     if (allStopsSection) allStopsSection.style.display = 'block';
 
-    // 1. Filtro fermate locali
+    const { filteredLocalStops, suggestions } = computeLocalResults(query);
+
+    // Rendering immediato (gli indirizzi arrivano in modo asincrono)
+    renderAllResults(filteredLocalStops, addressResults, suggestions);
+
+    // 3. Ricerca indirizzi via proxy interno (debounce + abort delle
+    // richieste obsolete + cache di sessione)
+    if (!browsingStops && query.length > 2) {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => fetchAddresses(query), 400);
+    } else {
+        addressResults = [];
+        renderAllResults(filteredLocalStops, [], suggestions);
+    }
+}
+
+/** Calcola le fermate filtrate e i suggerimenti da preferiti/recenti */
+function computeLocalResults(query) {
     const filteredLocalStops = allStops
         .map(stop => ({ stop, score: stopSearchScore(stop.name, query) }))
         .filter(item => item.score !== Infinity)
         .sort((a, b) => a.score - b.score)
         .map(item => item.stop);
 
-    // 2. Filtro suggerimenti dai preferiti/recenti
-    const favorites = readStoredArray('favorite_stops');
+    const favorites = readStoredArray('favorite_stops').filter(s => s?.name && (!browsingStops || s.type !== 'address'));
     const recent = readStoredArray('recent_stops');
 
-    const combined = [...favorites, ...recent];
+    const combined = [...favorites, ...recent].filter(s => !browsingStops || s?.type !== 'address');
     const seenKeys = new Set();
     const suggestions = combined.filter(item => {
         if (!item || stopSearchScore(item.name, query) === Infinity) return false;
@@ -358,61 +424,75 @@ function filterStops() {
         return true;
     });
 
-    // 3. Ricerca indirizzi esterna (debounce)
-    if (query.length > 2) {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => fetchAddresses(query), 500);
-    } else {
-        addressResults = [];
-        renderAllResults(filteredLocalStops, [], suggestions);
-    }
+    return { filteredLocalStops, suggestions };
+}
 
-    // Rendering iniziale immediato
+/** Ri-renderizza i risultati con la query corrente (senza ripartire la debounce) */
+function rerenderWithCurrentQuery() {
+    const input = document.getElementById('search-input');
+    const query = input ? input.value.toLowerCase().trim() : '';
+    if (!query || nearby || document.getElementById('stop-zone').value) return;
+    const { filteredLocalStops, suggestions } = computeLocalResults(query);
     renderAllResults(filteredLocalStops, addressResults, suggestions);
 }
 
-/** Effettua la ricerca su Nominatim (OpenStreetMap) */
+/** Cerca indirizzi tramite il proxy /api/geocode (Nominatim server-side) */
 async function fetchAddresses(query) {
+    const q = String(query || '').trim();
+    if (q.length < 3) {
+        addressResults = [];
+        return;
+    }
+
+    const cacheKey = q.toLowerCase();
+    if (geocodeCache.has(cacheKey)) {
+        addressResults = geocodeCache.get(cacheKey);
+        rerenderWithCurrentQuery();
+        return;
+    }
+
+    if (addressAbortController) addressAbortController.abort();
+    const controller = new AbortController();
+    addressAbortController = controller;
+
     try {
-        // Area geografica di Venezia (lon1,lat1,lon2,lat2)
-        const viewbox = '12.1,45.3,12.6,45.5';
-        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&viewbox=${viewbox}&bounded=1&limit=5`;
-
-        const response = await fetch(url);
-        const data = await response.json();
-
-        addressResults = data.map(item => {
-            const parts = item.display_name.split(',');
-            return {
-                type: 'address',
-                id: `addr_${item.place_id}`,
-                name: parts[0],
-                fullName: item.display_name,
-                parsedName: parts.slice(0, -3).join(','),
-                lat: item.lat,
-                lng: item.lon,
-                ids: []
-            };
+        const response = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`, {
+            cache: 'no-store',
+            signal: controller.signal
         });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const list = Array.isArray(data) ? data : [];
 
-        // Riesegue il filtro locale per consistenza nel re-render
-        const currentQuery = document.getElementById('search-input').value.toLowerCase();
-        const filtered = allStops
-            .map(stop => ({ stop, score: stopSearchScore(stop.name, currentQuery) }))
-            .filter(item => item.score !== Infinity)
-            .sort((a, b) => a.score - b.score)
-            .map(item => item.stop);
+        // Se l'utente ha continuato a scrivere, scarta il risultato stale:
+        // la debounce piu' recente farza la sua richiesta.
+        const currentQuery = document.getElementById('search-input')?.value?.trim().toLowerCase();
+        if (currentQuery !== cacheKey) return;
 
-        // Nota: Qui si potrebbero ricalcolare anche i suggestions se necessario
-        renderAllResults(filtered, addressResults);
+        addressResults = list
+            .filter(item => item && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
+            .map(item => ({
+                type: 'address',
+                id: item.id || `addr_${item.place_id || Math.random()}`,
+                name: item.parsedName || item.name,
+                parsedName: item.parsedName || item.name,
+                fullName: item.fullName || item.display_name || item.name,
+                locality: item.locality || null,
+                lat: Number(item.lat),
+                lng: Number(item.lon ?? item.lng),
+                ids: []
+            }));
 
+        geocodeCache.set(cacheKey, addressResults);
+        rerenderWithCurrentQuery();
     } catch (e) {
-        console.error("Ricerca indirizzi fallita:", e);
+        if (e?.name === 'AbortError') return;
+        console.error('Ricerca indirizzi fallita:', e);
     }
 }
 
 /** Visualizza tutti i risultati raggruppati per categoria */
-function renderAllResults(stops, addresses = [], suggestions = [], showFullList = false) {
+function renderAllResults(stops, addresses = [], suggestions = []) {
     const listEl = document.getElementById('all-stops-list');
     if (!listEl) return;
 
@@ -429,8 +509,8 @@ function renderAllResults(stops, addresses = [], suggestions = [], showFullList 
     }
 
     if (stops.length > 0) {
-        html += `<div class="subsection-title">${actvT('js.sel.stops','FERMATE')}</div>`;
-        const visibleStops = showFullList ? stops : stops.slice(0, 25);
+        if (suggestions.length || addresses.length) html += `<div class="subsection-title">${actvT('js.sel.stops','FERMATE')}</div>`;
+        const visibleStops = stops.slice(0, 50);
         html += visibleStops.map(stop => createStopCardHTML(stop, false)).join('');
     }
 
@@ -439,10 +519,25 @@ function renderAllResults(stops, addresses = [], suggestions = [], showFullList 
     }
 
     listEl.innerHTML = html;
+    if (stops.length > 50) {
+        let count = 50;
+        const more = document.createElement('button');
+        more.className = 'btn-secondary';
+        more.textContent = actvT('flow.more','Mostra altre fermate');
+        more.onclick = () => {
+            more.insertAdjacentHTML('beforebegin', stops.slice(count,count+50).map(s => createStopCardHTML(s,false)).join(''));
+            count += 50;
+            if (count >= stops.length) more.remove();
+        };
+        listEl.append(more);
+    }
 }
 
 // Inizializzazione
-window.addEventListener('DOMContentLoaded', loadStops);
+window.addEventListener('DOMContentLoaded', () => {
+    if (browsingStops && urlParams.has('q')) document.getElementById('search-input').value = urlParams.get('q');
+    loadStops();
+});
 
 // Export per Jest
 if (typeof module !== 'undefined' && module.exports) {

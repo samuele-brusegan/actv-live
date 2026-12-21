@@ -1,15 +1,20 @@
-/* Page specific overrides */
-.header-green {
-}
-
 /* Header actions row */
 .header-actions {
     display: flex;
     align-items: center;
     gap: 8px;
-    position: absolute;
-    top: 2rem;
-    right: 1.5rem;
+}
+
+.header-actions :is(.favorite-button, .notify-button, .share-button) {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.9);
+    display: grid;
+    place-items: center;
 }
 
 .favorite-button {
@@ -256,7 +261,7 @@
     padding: 16px;
 }
 
-.notif-setting label {
+.notif-setting > span {
     font-family: 'SF Pro', sans-serif;
     font-size: 13px;
     color: var(--color-text-gray);
@@ -292,7 +297,7 @@
 .notif-info {
     font-family: 'SF Pro', sans-serif;
     font-size: 12px;
-    color: var(--color-text-muted);
+    color: var(--actv-muted);
     margin-top: 12px;
     margin-bottom: 0;
     line-height: 1.4;
@@ -615,3 +620,7 @@
 .passage-delay.is-late { color: var(--color-primary-red); }
 .passage-delay.is-early { color: var(--color-primary-blue); }
 .passage-delay.is-ontime { color: var(--color-primary-green); }
+
+.notif-disable { color: var(--actv-blue); background: transparent; border: 0; padding: 0; font-weight: 650; }
+.notification-panel { max-width: var(--actv-max); width: calc(100% - 32px); margin: 8px auto 28px; }
+.notif-panel-close { width: 44px; }

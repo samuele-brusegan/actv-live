@@ -24,5 +24,8 @@
     },
     "scripts": {
         "test": "pest"
+    },
+    "require": {
+        "minishlink/web-push": "^9"
     }
 }

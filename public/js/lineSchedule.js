@@ -272,7 +272,7 @@
         const runs = groupIdenticalRuns(data.runs || []);
 
         const calendars = [...new Set(runs.map(r => r.calendar || actvT('js.ls.noValidity','Validità non disponibile')))];
-        const mapUrl = '/lines-map?tripGroups=' + encodeURIComponent('1:' + state.selectedTrips.join(','));
+        const mapUrl = '/live-map?view=lines&service=' + state.service + '&tripGroups=' + encodeURIComponent('1:' + state.selectedTrips.join(','));
         detail.innerHTML = '<div class="schedule-result-heading"><div><h2>Linea ' + esc(state.line) + ' <span>→ ' + esc(data.headsign || '') + '</span></h2><p>' + stops.length + ' fermate · ' + runs.length + (runs.length === 1 ? ' partenza' : ' partenze') + ' · Orario completo</p></div><a class="schedule-map-link" href="' + esc(mapUrl) + '">Vedi percorso sulla mappa ↗</a></div>' +
             `<details class="schedule-validity"><summary>${actvT('js.ls.validityTitle','Giorni e validità delle corse')}</summary><p>Le corse sono mostrate senza filtri. Il numero sotto ogni partenza rimanda alla sua validità.</p>` +
             calendars.map((label,i) => '<div><strong>' + (i+1) + '</strong> ' + esc(label) + '</div>').join('') + '</details>';
@@ -332,11 +332,17 @@
             gi = gj;
         }
 
+        function tripUrl(run, stopId) {
+            const params = new URLSearchParams({tripId: run.trip_id, service: state.service, line: state.line});
+            if (stopId) params.set('stopId', stopId);
+            return '/trip-details?' + params;
+        }
+
         // Header: colonna zona + colonna "Fermata" + una colonna per ogni corsa.
         let head = '<tr><th class="zone-col"></th><th class="stop-col">Fermata</th>';
         runs.forEach((r, i) => {
-            const mapUrl = '/lines-map?tripId=' + encodeURIComponent(r.trip_id) + '&showStops=1';
-            head += '<th class="run-col" title="Apri la corsa sulla mappa">' +
+            const mapUrl = tripUrl(r);
+            head += '<th class="run-col" title="Apri la corsa">' +
                 '<a class="run-map-link" href="' + esc(mapUrl) + '">' + esc(r.start) + '<small class="run-calendar" title="' + esc(r.calendar || actvT('js.ls.noValidity','Validità non disponibile')) + '">' + (calendars.indexOf(r.calendar || actvT('js.ls.noValidity','Validità non disponibile')) + 1) + '</small></a></th>';
         });
         head += '</tr>';
@@ -358,7 +364,7 @@
                 '</th>';
             runs.forEach(r => {
                 const t = r.times[ri];
-                body += '<td class="run-col ' + (t ? 'served' : 'not-served empty') + (ri === 0 && t ? ' first-stop' : '') + (ri === stops.length - 1 && t ? ' last-stop' : '') + '">' + (t ? esc(t) : '·') + '</td>';
+                body += '<td class="run-col ' + (t ? 'served' : 'not-served empty') + (ri === 0 && t ? ' first-stop' : '') + (ri === stops.length - 1 && t ? ' last-stop' : '') + '">' + (t ? '<a href="' + esc(tripUrl(r,s.id)) + '">' + esc(t) + '</a>' : '·') + '</td>';
             });
             body += '</tr>';
         });
@@ -378,7 +384,7 @@
             const stop = stops[Number(index)];
             detail.querySelector('tr[data-row="' + index + '"]').classList.add('row-active');
             $('stop-panel').innerHTML = '<h3>' + esc(stop.name) + '</h3><p>Tutti i passaggi della linea ' + esc(state.line) + ' in questa direzione</p><div class="stop-times">' +
-                runs.filter(r => r.times[Number(index)]).map(r => '<a href="/lines-map?tripId=' + encodeURIComponent(r.trip_id) + '&amp;showStops=1" title="' + esc(r.calendar || '') + '">' + esc(r.times[Number(index)]) + '<small>' + (calendars.indexOf(r.calendar || actvT('js.ls.noValidity','Validità non disponibile'))+1) + '</small></a>').join('') + '</div>';
+                runs.filter(r => r.times[Number(index)]).map(r => '<a href="' + esc(tripUrl(r,stop.id)) + '" title="' + esc(r.calendar || '') + '">' + esc(r.times[Number(index)]) + '<small>' + (calendars.indexOf(r.calendar || actvT('js.ls.noValidity','Validità non disponibile'))+1) + '</small></a>').join('') + '</div>';
         }
         $('stop-picker').addEventListener('change', e => selectStop(e.target.value));
         detail.querySelectorAll('.stop-name-btn').forEach((btn,index) => btn.addEventListener('click', () => {
@@ -387,7 +393,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        state.service = localStorage.getItem('actv-line-schedule-service') === 'navigation' ? 'navigation' : 'automobilistico';
+        state.service = (new URLSearchParams(location.search).get('service') || localStorage.getItem('actv-line-schedule-service')) === 'navigation' ? 'navigation' : 'automobilistico';
         document.querySelectorAll('.service-switch-btn').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.service === state.service);
             btn.setAttribute('aria-pressed', String(btn.dataset.service === state.service));

@@ -5,8 +5,10 @@
  * sotto la licenza MIT. Vedere il file LICENSE per i dettagli.
  */
 global $router;
+require_once BASE_PATH . '/app/controllers/PushController.php';
 
 // === Pagine ===
+$router->add('/profile', 'Controller', 'profile');
 $router->add('/'                        , 'Controller', 'index');
 $router->add('/home-alt'                , 'Controller', 'homeAlt');
 $router->add('/route-finder'            , 'Controller', 'routeFinder');
@@ -19,6 +21,7 @@ $router->add('/aut/stops/stop'          , 'Controller', 'stop');
 $router->add('/lines-map'               , 'Controller', 'linesMap');
 $router->add('/live-map'                , 'Controller', 'liveMap');
 $router->add('/trip-details'            , 'Controller', 'tripDetails');
+$router->add('/trip-map'                , 'Controller', 'tripMap');
 $router->add('/widget'                  , 'Controller', 'widget');
 $router->add('/delay-stats'             , 'Controller', 'delayStats');
 $router->add('/routes'                  , 'Controller', 'routes');
@@ -34,6 +37,7 @@ $router->add('/sitemap.xml'             , 'Controller', 'sitemap');
 $router->add('/robots.txt'              , 'Controller', 'robotsTxt');
 $router->add('/js/i18n-dict.js'         , 'Controller', 'i18nJs');
 
+$router->add('/admin/routes', 'Controller', 'adminRoutes');
 $router->add('/admin/login'             , 'Controller', 'adminLogin');
 $router->add('/admin/logout'            , 'Controller', 'adminLogout');
 $router->add('/admin/logs'              , 'Controller', 'logs');
@@ -45,15 +49,20 @@ $router->add('/admin/feedback'          , 'Controller', 'adminFeedback');
 $router->add('/admin/beta-testers'      , 'Controller', 'adminBetaTesters');
 
 // === API ===
+$router->add('/api/web-push', 'PushController', 'subscription');
 $router->add('/api/plan-route'          , 'ApiController', 'planRoute');
+$router->add('/api/geocode'             , 'ApiController', 'geocode');
 $router->add('/api/stops'               , 'ApiController', 'stops');
 $router->add('/api/navigation/stops'    , 'ApiController', 'navigationStops');
 $router->add('/api/navigation/lines'    , 'ApiController', 'navigationLines');
 $router->add('/api/line-colors'         , 'ApiController', 'lineColors');
 $router->add('/api/navigation/passages' , 'ApiController', 'navigationPassages');
 $router->add('/api/navigation/vehicles' , 'ApiController', 'navigationVehicles');
+$router->add('/api/journey-updates', 'ApiController', 'journeyUpdates');
 $router->add('/api/realtime/vehicles'   , 'ApiController', 'realtimeVehicles');
 $router->add('/api/realtime/trip-stops' , 'ApiController', 'realtimeTripStops');
+$router->add('/api/navigation/alerts', 'ApiController', 'waterAlerts');
+$router->add('/api/alert-routes', 'ApiController', 'alertRoutes');
 $router->add('/api/stop-lines'          , 'ApiController', 'stopLines');
 $router->add('/api/lines-shapes'        , 'ApiController', 'linesShapes');
 $router->add('/api/trip-stops'          , 'ApiController', 'tripStops');

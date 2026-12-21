@@ -1,10 +1,5 @@
 /* Structural Styles - Trip Details Page */
 
-.header-green {
-    padding-bottom: 4rem;
-    margin-bottom: -2rem;
-}
-
 .trip-header-info {
     display: flex;
     align-items: center;

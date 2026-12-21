@@ -55,3 +55,32 @@ test('getLinesForStop returns empty array for unknown stop', function () {
     expect($result)->toBeArray();
     expect($result)->toBeEmpty();
 });
+
+test('findNearestStops returns sorted candidates with walking estimates', function () {
+    // La cache GTFS non e' nel repository: usa una fixture in una dir
+    // temporanea cosi' il test gira anche in CI.
+    $cacheDir = sys_get_temp_dir() . '/rp-stops-' . uniqid();
+    mkdir($cacheDir, 0777, true);
+    $stops = [
+        '1' => ['id' => '1', 'name' => 'San Marco Vallaresso', 'lat' => 45.4320, 'lon' => 12.3385, 'service' => 'automobilistico', 'mode' => 'bus'],
+        '2' => ['id' => '2', 'name' => 'San Marco Giardinetti', 'lat' => 45.4350, 'lon' => 12.3390],
+        '3' => ['id' => '3', 'name' => 'Fermata Lontana', 'lat' => 45.6000, 'lon' => 12.3000],
+    ];
+    file_put_contents($cacheDir . '/stops.json', json_encode($stops));
+    try {
+        // Pressi a San Marco: devono esserci candidati bus e/o navigazione.
+        $result = (new RoutePlanner('automobilistico', $cacheDir))->findNearestStops(45.4337, 12.3381, 6, 1200);
+    } finally {
+        @unlink($cacheDir . '/stops.json');
+        @rmdir($cacheDir);
+    }
+
+    expect($result)->toBeArray();
+    expect($result)->not->toBeEmpty();
+    expect($result[0]['distance'])->toBeLessThanOrEqual($result[count($result) - 1]['distance']);
+    foreach ($result as $stop) {
+        expect($stop['walking_time'])->toBeGreaterThanOrEqual(1);
+        expect($stop['walking_seconds'])->toBe($stop['walking_time'] * 60);
+        expect($stop['id'])->not->toBe('');
+    }
+});

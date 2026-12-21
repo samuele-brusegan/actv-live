@@ -30,6 +30,26 @@ class GtfsRealtime
         }
     }
 
+    /**
+     * Ultima copia decodificata del feed, anche se datata: usata come
+     * fallback quando il feed e' irraggiungibile o pubblica solo
+     * posizioni obsolete. I veicoli restituiti sono marcati `stale`.
+     */
+    public static function lastKnown(string $kind, string $service = 'navigation', int $maxAge = 900): array
+    {
+        $cacheFile = BASE_PATH . '/data/gtfs/realtime/' . $service . '/' . $kind . '.json';
+        $cached = is_file($cacheFile) ? json_decode((string) file_get_contents($cacheFile), true) : null;
+        $updated = strtotime((string) ($cached['updated_at'] ?? ''));
+        if (!$updated || time() - $updated > $maxAge) return [];
+        $data = is_array($cached['data'] ?? null) ? $cached['data'] : [];
+        if ($kind === 'vehicles') {
+            // Posizioni di un feed fermo: il timestamp non viene falsificato,
+            // il client decide se mostrarle comunque come ultime note.
+            return array_map(static fn($vehicle) => $vehicle + ['stale' => true], $data);
+        }
+        return $data;
+    }
+
     public static function freshVehicles(array $vehicles, ?int $now = null): array
     {
         $now ??= time();
@@ -111,6 +131,7 @@ class GtfsRealtime
 
     private static function updates(string $raw, string $service): array
     {
+        $feedTime = self::varintField(self::fieldMessage($raw, 1), 3);
         $out = [];
         foreach (self::messages(self::fieldMessages($raw, 2)) as $entity) {
             $update = self::fieldMessage($entity, 3);
@@ -121,9 +142,10 @@ class GtfsRealtime
             $delay = 0;
             $delaySet = false;
             $stopUpdates = [];
+            $predictions = [];
             // TripUpdate.stop_time_update = campo 2 (il campo 4 e' timestamp).
             foreach (self::fieldMessages($update, 2) as $stopUpdateField) {
-                if (($stopUpdateField['wire'] ?? null) !== 2 || !is_string($stopUpdateField['value'] ?? null)) continue;
+                if (($stopUpdateField['wire'] ?? null) !== 2 || is_string($stopUpdateField['value'] ?? null) !== true) continue;
                 $stopUpdate = $stopUpdateField['value'];
                 $arrival = self::fieldMessage($stopUpdate, 2);
                 $departure = self::fieldMessage($stopUpdate, 3);
@@ -140,14 +162,27 @@ class GtfsRealtime
                     'departure' => self::stopTimeEvent($departure),
                     'schedule_relationship' => self::varintField($stopUpdate, 5),
                 ];
+                if (self::varintField($stopUpdate, 5) === 1) continue;
+                $predictionEvent = $departure ?? $arrival;
+                if ($predictionEvent === null) continue;
+                $predictionDelay = self::varintField($predictionEvent, 1);
+                $predictions[] = [
+                    'id' => self::stringField($stopUpdate, 4),
+                    'sequence' => self::varintField($stopUpdate, 1),
+                    'time' => self::varintField($predictionEvent, 2),
+                    'delay' => $predictionDelay === null ? null : self::signedInt32($predictionDelay),
+                ];
             }
+            $delay = $predictions[0]['delay'] ?? self::signedInt32(self::varintField($update, 5)) ?? $delay;
             $out[] = [
+                'predictions' => $predictions,
+                'observed' => self::varintField($update, 4) ?? $feedTime,
                 'service' => $service,
                 'trip_id' => self::stringField($trip, 1),
                 'route_id' => self::stringField($trip, 5),
                 'route_short_name' => self::stringField($trip, 5),
                 'vehicle_id' => $vehicle !== null ? self::stringField($vehicle, 1) : '',
-                'status' => $relationship === 3 ? 'cancelled' : ($delay ? 'delayed' : 'scheduled'),
+                'status' => $relationship === 3 ? 'cancelled' : ($delay > 0 ? 'delayed' : 'scheduled'),
                 'delay_seconds' => $delay,
                 'stop_time_updates' => $stopUpdates,
                 'vehicle_position' => null

@@ -12,20 +12,7 @@ body {
     overflow: hidden;
 }
 
-/* Compact toolbar; map remains the main surface. */
-.header-green {
-    background: var(--color-primary-green);
-    padding: 14px 20px;
-    color: white;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-shrink: 0;
-    clip-path: none;
-    margin-bottom: 0;
-}
-.header-title { font-weight: 700; font-size: 20px; }
-.back-button { color: white; display: flex; align-items: center; padding: 6px; }
+/* Header: shared rules in app-shell.css */
 html[data-theme="dark"] body { --color-text-gray: #b8b8b8; }
 #map-toolbar { position: relative; z-index: 1200; flex-shrink: 0; background: var(--color-white); }
 #filters-bar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
@@ -73,7 +60,6 @@ html[data-theme="dark"] body { --color-text-gray: #b8b8b8; }
 .history-clear, .history-remove { border: 0; background: transparent; color: var(--color-text-gray); padding: 10px 4px; min-height: 44px; font: inherit; font-size: 12px; cursor: pointer; }
 .search-history-empty { font-size: 13px; line-height: 1.6; color: var(--color-text-gray); margin: 0; }
 @media (max-width: 700px) {
-    .header-green { padding: 8px 12px; }
     #filters-bar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
     .map-search { order: -1; flex-basis: 100%; }
     .map-actions { margin-left: auto; }

@@ -1,0 +1,77 @@
+.profile-page { margin:0; color:var(--actv-ink); background:var(--actv-surface-2); }
+.profile-heading { background:#006e46; color:white; padding:28px 18px 34px; }
+.profile-heading div, .profile-grid { max-width:1024px; margin:auto; }
+.profile-heading h1 { font-size:32px; font-weight:800; letter-spacing:-.03em; margin:0; }
+.profile-heading p { margin:4px 0 0; font-size:14px; color:#e4faef; }
+.profile-grid { display:grid; gap:0 20px; padding:0 14px; margin-top:8px; }
+.profile-grid > div { min-width:0; }
+.profile-grid section {
+    background:var(--actv-surface); border:0; border-radius:18px;
+    padding:19px 18px 14px; margin-bottom:16px; box-shadow:var(--actv-shadow-sm);
+}
+.profile-grid h2 { font-size:19px; font-weight:760; line-height:1.3; letter-spacing:-.02em; margin:0 0 8px; }
+.profile-grid p { font-size:14px; color:var(--actv-muted); margin:4px 0 12px; }
+.profile-grid p:empty {display:none}
+.setting, .profile-link, .profile-item, .profile-grid summary {
+    display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:54px;
+    font-weight:550; font-size:15px; padding:6px 0; margin:0;
+}
+.profile-grid select, .profile-grid input:not([type=checkbox]) {
+    background:var(--actv-field); color:var(--actv-ink); border:0;
+    border-radius:9px; font-size:16px; padding:7px 10px; min-height:44px; min-width:0; max-width:55%;
+}
+.profile-grid .setting > :is(select,input[type=text]) { flex-shrink:0; }
+.profile-grid input[role=switch] { appearance:none; width:48px; height:28px; border-radius:20px; background:#74837f; cursor:pointer; padding:3px; margin:0; flex:none; }
+.profile-grid input[role=switch]::before { content:''; display:block; width:22px; height:22px; background:white; border-radius:50%; }
+.profile-grid input[role=switch]:checked { background:#00754a; }
+.profile-grid input[role=switch]:checked::before { transform:translateX(20px); }
+.profile-grid summary, .profile-link, .profile-item a { cursor:pointer; text-decoration:none; color:var(--actv-blue); }
+.profile-grid summary::-webkit-details-marker { display:none; }
+.profile-link::after, .profile-grid summary::after { content:'›'; font-size:23px; line-height:1; }
+.profile-grid details[open] summary::after { transform:rotate(90deg); }
+.profile-item a { overflow-wrap:anywhere; }
+.profile-item button { background:transparent; color:var(--actv-blue); font-size:14px; border:0; padding:0 4px; }
+.profile-grid fieldset { border:0; margin:12px 0; padding:0; min-width:0; }
+.profile-grid legend { float:none; margin-bottom:8px; font-size:15px; }
+.days { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+.days label { position:relative; }
+.days input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; margin:0; }
+.days span { min-height:44px; display:grid; place-items:center; font-size:14px; font-weight:650; background:var(--actv-field); border:0; border-radius:8px; }
+.days input:focus-visible + span { outline:3px solid var(--actv-blue); }
+.days input:checked + span { color:white; background:#00754a; }
+.hours { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.hours label { min-width:0; }
+.hours input[type=time]:not([type=checkbox]) { max-width:100%; width:100%; display:block; }
+@media(min-width:840px) { .profile-grid { grid-template-columns:1.08fr 1fr; padding:0 18px; } .profile-heading { padding-block:40px 48px; } }
+@media(max-width:370px) { .profile-grid section { padding-inline:12px; } .profile-grid { padding-inline:8px; } .setting { gap:6px; } }
+
+.profile-grid summary { color:var(--actv-ink); font-weight:650; }
+.profile-grid details[open] summary { color:var(--actv-blue); }
+.profile-grid button { cursor:pointer; font-weight:650; }
+.profile-grid button:focus-visible,.profile-grid input:not([type=checkbox]):focus-visible,.profile-grid select:focus-visible { outline:3px solid var(--actv-blue); outline-offset:2px; }
+.alert-route { margin:12px 0; border-radius:14px; padding:14px 14px 2px; background:var(--actv-field); }
+.alert-route a { color:var(--actv-ink); text-decoration:none; font-weight:740; overflow-wrap:anywhere; }
+.alert-route p { white-space:pre-line; margin:4px 0 0; overflow-wrap:anywhere; }
+.alert-route button { padding:0; margin-right:18px; color:var(--actv-blue); background:none; border:0; font-size:14px; }
+.alert-route button:last-child { color:var(--actv-muted); font-weight:500; }
+.route-add,.route-buttons button { padding:10px; border:0; border-radius:12px; }
+.route-add { width:100%; margin:4px 0 8px; background:var(--actv-tint); color:var(--actv-accent); }
+#route-editor { padding:8px 0; }
+#route-editor label,#route-editor legend { font-weight:650; font-size:15px; }
+#route-editor input[type=search] { width:100%; max-width:none; display:block; margin:6px 0 10px; }
+#route-editor [hidden],#route-add[hidden] { display:none; }
+#route-matches,#route-options-list { max-height:min(36dvh,310px); overflow:auto; overscroll-behavior:contain; }
+#route-matches button,#route-options-list label { width:100%; display:flex; text-align:left; gap:12px; align-items:center; background:none; border:0; color:var(--actv-ink); padding:10px; min-height:46px; border-radius:10px; cursor:pointer; }
+#route-matches button { justify-content:space-between; }
+#route-editor small { display:block; color:var(--actv-muted); font-size:13px; font-weight:450; }
+#route-options-list input { width:20px; height:20px; accent-color:#00754a; flex:none; }
+#route-options-list label:has(:checked) { background:var(--actv-tint); color:var(--actv-accent); }
+#route-matches button:hover,#route-options-list label:hover { background:var(--actv-field); }
+.route-buttons { display:flex; gap:10px; margin-top:12px; }
+#route-cancel { background:var(--actv-field); color:var(--actv-ink); }
+#route-save { background:#00754a; color:white; flex:1; }
+#route-save:disabled { background:var(--actv-field); color:var(--actv-muted); cursor:default; }
+#alert-schedule { display:block; font-size:13px; font-weight:450; color:var(--actv-muted); margin-top:3px; }
+#route-editor { scroll-margin-block:12px calc(88px + env(safe-area-inset-bottom)); }
+#route-editor button,#route-editor input,#route-editor label { scroll-margin-bottom:100px; }
+.profile-grid details[open] #alert-schedule { display:none; }

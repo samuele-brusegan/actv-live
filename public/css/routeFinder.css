@@ -5,24 +5,7 @@ body {
     padding: 0;
 }
 
-/* Header Verde */
-.header-green {
-    background: var(--color-primary-green);
-    padding: 2rem 1.5rem 4rem;
-    color: white;
-    clip-path: polygon(0 0, 100% 0, 100% 75%, 0 100%);
-    margin-bottom: -2rem;
-    position: relative;
-    z-index: 1;
-}
-
-.header-title {
-    font-family: 'Inter', sans-serif;
-    font-weight: 800;
-    font-size: 28px;
-    line-height: 1.2;
-    margin-top: 1rem;
-}
+/* Header: shared rules in app-shell.css */
 
 .main-content {
     padding: 0 1.5rem 1.5rem;
@@ -470,3 +453,22 @@ input:checked+.toggle-slider:before {
 }
 .fav-route-bell.active { opacity: 1; }
 .fav-route-bell:hover, .fav-route-del:hover { background: rgba(0,0,0,0.06); opacity: 1; }
+
+button.selection-card { width: 100%; text-align: left; padding: 14px 48px 14px 12px; }
+.selection-content > span { display: block; overflow-wrap: anywhere; }
+.selection-icon { flex-shrink: 0; }
+button.swap-button {
+    position: relative;
+    margin: -30px 12px -14px auto;
+    width: 46px;
+    height: 46px;
+    border: 3px solid var(--actv-surface-2);
+    font-size: 22px;
+}
+button.datetime-trigger { border: 1px solid var(--actv-border); padding: 10px; gap: 6px; color: var(--actv-ink); }
+.datetime-inputs { flex-wrap: wrap; gap: 8px; }
+.leave-now { border: 0; background: transparent; color: var(--actv-blue); font-weight: 700; padding: 0 10px; }
+.main-content .journey-options { margin: 16px 0; }
+
+button.calendar-day { border: 0; font: inherit; color: inherit; background: transparent; padding: 0; min-height: 36px; }
+button.calendar-day.selected { background: var(--actv-green-dark); color: white; }

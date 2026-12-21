@@ -1,36 +1,4 @@
-<!DOCTYPE html>
-<html lang="<?= I18n::lang() ?>">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <!-- CSS di Leaflet -->
-        <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
-        <?php
-        $SEO = ['title' => t('meta.linesMap.title'), 'desc' => t('meta.linesMap.desc')];
-        require COMMON_HTML_HEAD;
-        ?>
-        <link rel="stylesheet" href="/css/linesMap.css">
-
-        <!-- JavaScript di Leaflet -->
-        <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-        <script src="/js/mapRouteLanes.js"></script>
-        <script src="/js/linesMap.js"></script>
-    </head>
-
-    <body id="lines-map-page">
-
-        <!-- Header -->
-        <div class="header-green">
-            <a href="javascript:history.back()" class="back-button" aria-label="<?= te('ui.back') ?>">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" class="bi bi-arrow-left" viewBox="0 0 16 16">
-                    <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8z" />
-                </svg>
-            </a>
-            <h1 class="header-title"><?= te('linesMap.title') ?></h1>
-            <div style="width: 24px;"></div> <!-- Spacer for centering -->
-        </div>
-
-        <div id="lines-toolbar">
+<div id="lines-toolbar">
             <div class="lines-toolbar-row">
             <div id="lines-service-switch" class="service-switch" role="group" aria-label="<?= te('linesMap.shown') ?>">
                 <button type="button" class="service-switch-btn" data-service="automobilistico" aria-label="<?= te('ui.buses') ?>" title="<?= te('ui.buses') ?>" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 11h14M9 3v8M7 19v2m10-2v2M8 15h1m6 0h1"/></svg></button>
@@ -60,5 +28,3 @@
             <div id="map"></div>
         </div>
         <div id="lines-map-status" role="status" aria-live="polite"></div>
-    </body>
-</html>

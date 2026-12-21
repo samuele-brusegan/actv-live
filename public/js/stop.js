@@ -96,7 +96,16 @@ async function fetchRealtimePassages() {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const data = await response.json();
-        return Array.isArray(data) ? data : [];
+        if (!Array.isArray(data)) return [];
+        // ACTV a volte lascia destination vuota: l'ultimo timing point è il
+        // capolinea della corsa (= headsign GTFS), quindi ricavarla da lì
+        // migliora anche il match dedup con i passaggi previsti.
+        data.forEach(p => {
+            if (!p.destination && Array.isArray(p.timingPoints) && p.timingPoints.length) {
+                p.destination = p.timingPoints[p.timingPoints.length - 1].stop || p.destination;
+            }
+        });
+        return data;
     } catch (error) {
         console.warn("Errore fetch passaggi real-time:", error);
         return null;
@@ -580,7 +589,7 @@ async function loadPassages() {
 
     // Errore di rete reale (real-time null) e nessun dato previsto
     if (realtime === null && (!scheduled || scheduled.length === 0) && navigationPassages.length === 0) {
-        listContainer.innerHTML = "<p class='text-center text-danger'>${actvT('js.stop.errData','Errore nel caricamento dei dati.')}</p>";
+        listContainer.innerHTML = `<p class='text-center text-danger'>${actvT('js.stop.errData','Errore nel caricamento dei dati.')}</p>`;
         return;
     }
 
@@ -593,8 +602,8 @@ async function loadPassages() {
 
     if (passages.length === 0 && navigationPassages.length === 0) {
         const message = strike
-            ? "${actvT('js.stop.noPassRt','Nessun passaggio in tempo reale (possibile sciopero). Vedi la bacheca.')}"
-            : "${actvT('js.stop.noPass','Nessun passaggio previsto.')}";
+            ? actvT('js.stop.noPassRt','Nessun passaggio in tempo reale (possibile sciopero). Vedi la bacheca.')
+            : actvT('js.stop.noPass','Nessun passaggio previsto.');
         listContainer.innerHTML = `<p class='text-center text-muted'>${message}</p>`;
         return;
     }
@@ -730,7 +739,7 @@ function expandBoard() {
 /** Crea l'elemento DOM per un singolo passaggio */
 function createPassageCard(p) {
     const lineNameRaw = p.line || "";
-    const destination = p.destination || "${actvT('js.stop.destUnk','Destinazione ignota')}";
+    const destination = p.destination || actvT('js.stop.destUnk','Destinazione ignota');
     const time = p.time;
     const isReal = p.real;
     const stop = p.stop || stationId;
@@ -1001,40 +1010,30 @@ function updateFilter() {
  * Notifiche Ritardi per questa fermata
  */
 
-function toggleStopNotifications() {
-    if (typeof isStopMonitored === 'undefined') return;
-
-    const monitored = isStopMonitored(stationId);
+async function toggleStopNotifications() {
+    if (!stationId || typeof enableNotifications === 'undefined') return;
     const panel = document.getElementById('notification-panel');
-
-    if (monitored) {
-        removeMonitoredStop(stationId);
-        if (panel) panel.style.display = 'none';
-        updateNotifyButton();
-    } else {
-        if (panel) panel.style.display = 'block';
-        enableStopNotifications();
-    }
-}
-
-async function enableStopNotifications() {
-    if (typeof toggleNotifications === 'undefined') return;
-
-    const enabled = await toggleNotifications();
-    if (!enabled && !areNotificationsEnabled()) {
-        const panel = document.getElementById('notification-panel');
-        if (panel) panel.style.display = 'none';
-        return;
-    }
-
-    addMonitoredStop(stationId, stationName || `${actvT('js.stop.stop','Fermata')} ${stationId}`);
+    if (!panel) return;
+    if (panel.style.display === 'block') return closeNotificationPanel();
+    if (!await enableNotifications()) return;
+    addMonitoredStop(stationId, stationName || `${actvT('js.stop.stop','Fermata')} ${stationId}`, window.ACTV_STOP_SERVICE);
+    const settings = document.getElementById('stop-alert-settings');
+    if (settings) settings.href = '/profile?alertStop=' + encodeURIComponent(stationId);
+    panel.style.display = 'block';
     updateNotifyButton();
     updateThresholdButtons();
+}
+
+function disableStopNotifications() {
+    removeMonitoredStop(stationId);
+    closeNotificationPanel();
+    updateNotifyButton();
 }
 
 function closeNotificationPanel() {
     const panel = document.getElementById('notification-panel');
     if (panel) panel.style.display = 'none';
+    document.getElementById('notify-btn')?.setAttribute('aria-expanded', 'false');
 }
 
 function setThreshold(minutes) {
@@ -1050,7 +1049,9 @@ function updateNotifyButton() {
 
     const monitored = typeof isStopMonitored !== 'undefined' && isStopMonitored(stationId);
     btn.classList.toggle('notify-active', monitored);
-    btn.title = monitored ? actvT('js.notifOff','Disattiva notifiche') : actvT('js.notifOn','Attiva notifiche ritardi');
+    btn.setAttribute('aria-expanded', String(document.getElementById('notification-panel')?.style.display === 'block'));
+    btn.title = monitored ? actvT('js.notif.manage','Gestisci notifiche') : actvT('js.notifOn','Attiva notifiche ritardi');
+    btn.setAttribute('aria-label', btn.title);
 }
 
 function updateThresholdButtons() {
@@ -1058,6 +1059,7 @@ function updateThresholdButtons() {
     document.querySelectorAll('.threshold-btn').forEach(btn => {
         const val = parseInt(btn.textContent, 10);
         btn.classList.toggle('active', val === current);
+        btn.setAttribute('aria-pressed', String(val === current));
     });
 }
 
@@ -1109,7 +1111,7 @@ async function loadStopLines() {
     } catch (error) {
         console.error('Errore caricamento linee:', error);
         if (loadingEl) loadingEl.style.display = 'none';
-        if (listEl) listEl.innerHTML = "<p class='text-center text-danger'>${actvT('js.stop.errLines','Errore nel caricamento delle linee.')}</p>";
+        if (listEl) listEl.innerHTML = `<p class='text-center text-danger'>${actvT('js.stop.errLines','Errore nel caricamento delle linee.')}</p>`;
     }
 }
 
@@ -1159,7 +1161,7 @@ function shareWidget() {
 async function init() {
     if (!stationId) {
         const nameEl = document.getElementById('station-name');
-        if (nameEl) nameEl.innerText = "${actvT('js.stop.errId','Errore: ID mancante')}";
+        if (nameEl) nameEl.innerText = actvT('js.stop.errId','Errore: ID mancante');
         const loadingEl = document.getElementById('loading');
         if (loadingEl) loadingEl.style.display = 'none';
         return;

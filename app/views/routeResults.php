@@ -17,9 +17,7 @@
 
         <!-- Header -->
         <div class="header-green">
-            <div style="height: 20px;">
-                <a href="/route-finder" class="back-button">&larr;</a>
-            </div>
+            <a href="/route-finder" class="back-button" aria-label="<?= te('ui.back') ?>"><?= getIcon('arrow_back', 24) ?></a>
             <h1 class="header-title"><?= t('routeResults.title') ?></h1>
         </div>
 

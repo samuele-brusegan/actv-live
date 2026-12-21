@@ -85,3 +85,18 @@ describe('createPopupContent', () => {
         expect(html).not.toContain('id=611-web-aut');
     });
 });
+
+describe('ricerca nella Home', () => {
+    const {homeSearch, homeSearchKey} = require('../../public/js/script-home');
+    const stops = [['P.le Roma "F"','5030'],['P.le Roma "G"','5031'],["Ca’ Marcello",'42']]
+        .map(([name,id]) => ({name,ids:[id],search:homeSearchKey(name)}));
+    test('distingue i pontili e accetta nomi estesi o codici', () => {
+        expect(homeSearch(stops,'Piazzale Roma F')).toEqual([stops[0]]);
+        expect(homeSearch(stops,'5031')).toEqual([stops[1]]);
+        expect(homeSearch(stops,'Ca Marcello')).toEqual([stops[2]]);
+        expect(homeSearch(stops,'...')).toEqual([]);
+    });
+    test('non interpreta i nomi salvati come HTML', () => {
+        expect(createFavoriteCardHTML({name:'<b>Fermata</b>',id:'42'})).toContain('&lt;b&gt;Fermata&lt;/b&gt;');
+    });
+});

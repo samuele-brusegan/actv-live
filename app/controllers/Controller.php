@@ -8,11 +8,12 @@ class Controller {
         require_once BASE_PATH . '/app/views/home.php';
     }
 
+    function profile() {
+        require BASE_PATH . '/app/views/profile.php';
+    }
+
     function stops() {
-        // oraritemporeale.actv.it e' dietro WAF (Incapsula): la chiamata
-        // remota non puo' piu' popolare l'elenco. Le card sono create lato
-        // client da getStopsFromGTFS() via /api/gtfs-stops.
-        $stations = [];
+
         require_once BASE_PATH . '/app/views/stopList.php';
     }
 
@@ -49,6 +50,25 @@ class Controller {
             }
             if ($fh) fclose($fh);
         }
+        if ($stopName === '' && $slug !== '') {
+            $cacheFile = BASE_PATH . '/data/gtfs/cache/stops.json';
+            $cached = is_file($cacheFile) ? json_decode(file_get_contents($cacheFile), true) : [];
+            foreach ($cached ?: [] as $stop) {
+                if (actv_slugify((string) ($stop['name'] ?? '')) !== $slug) continue;
+                if ($stopName === '') $stopName = (string) $stop['name'];
+                $id = (string) ($stop['id'] ?? '');
+                if ($id !== '' && !in_array($id, $ids, true)) $ids[] = $id;
+            }
+        }
+        if ($stopName === '' && $slug !== '') {
+            $file = BASE_PATH . '/data/gtfs/cache/navigation/stops.json';
+            $piers = is_file($file) ? json_decode(file_get_contents($file), true) : [];
+            foreach ($piers ?: [] as $pier) {
+                if (actv_slugify($pier['name']) !== $slug) continue;
+                $stopName = $pier['name'];
+                $ids[] = (string)$pier['id'];
+            }
+        }
         if ($stopName === '') {
             http_response_code(404);
             require BASE_PATH . '/app/views/404.php';
@@ -64,7 +84,8 @@ class Controller {
     }
 
     function stationSelector() {
-        require_once BASE_PATH . '/app/views/stationSelector.php';
+        $picking = true;
+        require BASE_PATH . '/app/views/stopList.php';
     }
 
     function routeResults() {
@@ -75,22 +96,9 @@ class Controller {
         require_once BASE_PATH . '/app/views/routeDetails.php';
     }
 
-    private function fetchData($url, $timeout = 10) {
-        $ch = curl_init($url);
-        $timeoutMs = max(1, (int) round($timeout * 1000));
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, $timeoutMs);
-        curl_setopt($ch, CURLOPT_TIMEOUT_MS, $timeoutMs);
-        $response = curl_exec($ch);
-        if ($response === false || curl_errno($ch)) {
-            Logger::log('PHP_ERROR', 'fetchData cURL error: ' . curl_error($ch), $url);
-            curl_close($ch);
-            return [];
-        }
-        curl_close($ch);
-        return json_decode($response, true) ?? [];
+    private function redirectView(string $path, array $fixed = []): void {
+        $query = http_build_query($fixed + $_GET);
+        header('Location: ' . $path . ($query ? '?' . $query : ''), true, 302);
     }
 
 
@@ -100,13 +108,17 @@ class Controller {
 
 
     function linesMap() {
-        require_once BASE_PATH . '/app/views/linesMap.php';
+        $this->redirectView('/live-map', ['view'=>'lines']);
     }
 
 
 
     function tripDetails() {
         require_once BASE_PATH . '/app/views/tripDetails.php';
+    }
+
+    function tripMap() {
+        require_once BASE_PATH . '/app/views/tripMap.php';
     }
 
     function adminLogin() {
@@ -190,10 +202,14 @@ class Controller {
     }
 
     function routes() {
+        $this->redirectView('/admin/routes');
+    }
+
+    function adminRoutes() {
         AdminAuth::requireAuth();
         global $router;
         $routes = $router -> list();
-        require_once BASE_PATH . '/app/views/routes.php';
+        require_once BASE_PATH . '/app/views/admin/routes.php';
     }
 
     function lineSchedule() {
@@ -201,7 +217,7 @@ class Controller {
     }
 
     function tripFinder() {
-        require_once BASE_PATH . '/app/views/tripFinder.php';
+        $this->redirectView('/line-schedule', ['view'=>'trips']);
     }
     
     function deleteCookie() {
@@ -223,7 +239,7 @@ class Controller {
     }
 
     function homeAlt() {
-        require_once BASE_PATH . '/app/views/homeAlt.php';
+        $this->redirectView('/');
     }
 
     private function siteBaseUrl(): string {
@@ -261,9 +277,7 @@ class Controller {
             ['loc' => '/stopList', 'priority' => '0.9'],
             ['loc' => '/route-finder', 'priority' => '0.8'],
             ['loc' => '/live-map', 'priority' => '0.8'],
-            ['loc' => '/lines-map', 'priority' => '0.7'],
             ['loc' => '/line-schedule', 'priority' => '0.7'],
-            ['loc' => '/trip-finder', 'priority' => '0.5'],
             ['loc' => '/delay-stats', 'priority' => '0.4'],
             ['loc' => '/feedback', 'priority' => '0.3'],
             ['loc' => '/beta', 'priority' => '0.3'],

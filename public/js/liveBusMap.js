@@ -13,6 +13,10 @@ function validVehiclePosition(vehicle, now = Date.now() / 1000) {
 }
 
 function positionAgeLabel(vehicle) {
+    if (vehicle.stale) {
+        return actvT('js.live.stalePos','Ultima posizione nota ')
+            + (vehicle.position_timestamp ? new Date(vehicle.position_timestamp * 1000).toLocaleTimeString('it-IT') : '');
+    }
     return vehicle.position_timestamp
         ? actvT('js.live.posOk','Posizione rilevata ') + new Date(vehicle.position_timestamp * 1000).toLocaleTimeString('it-IT')
         : actvT('js.live.noTime','Ora rilevamento non disponibile');
@@ -23,7 +27,7 @@ function matchesVehicleFilter(vehicle, query, params = new URLSearchParams(), fi
     const trip = String(vehicle.trip_id || '');
     const headsign = String(vehicle.trip_headsign || '');
     if (params.get('tripId') && trip !== params.get('tripId')) return false;
-    if (params.get('line') && line !== params.get('line')) return false;
+    if (params.get('line') && !params.get('line').toLowerCase().split(/[,;]\s*/).includes(line.toLowerCase())) return false;
     if (params.get('destination') && !headsign.toLowerCase().includes(params.get('destination').toLowerCase())) return false;
     // I link alla mappa fissano una corsa o linea anche con campi di ricerca disattivati.
     if (['line', 'destination', 'tripId'].some(key => params.has(key))) return true;
@@ -72,7 +76,7 @@ function getDist(lat1, ln1, lat2, ln2) {
 /**
  * Interpolazione precisa lungo la shape
  */
-function interpolateWithShape(stops, shape, nowSec, delaySec = 0) {
+function interpolateWithShape(stops, shape, nowSec, delaySec = 0, requireGeometry = false) {
     if (!stops || stops.length === 0) return null;
 
     const times = [];
@@ -137,21 +141,22 @@ function interpolateWithShape(stops, shape, nowSec, delaySec = 0) {
 
     if (!segment) return null;
 
-    // Se non abbiamo una shape, fallback a lineare tra le fermate
-    if (!shape || shape.length === 0) {
+    function stopFallback() {
         const latA = parseFloat(segment.stopA.stop_lat);
         const lngA = parseFloat(segment.stopA.stop_lon);
         const latB = parseFloat(segment.stopB.stop_lat);
         const lngB = parseFloat(segment.stopB.stop_lon);
         return {
-            lat: latA + (latB - latA) * segment.progress,
-            lng: lngA + (lngB - lngA) * segment.progress,
+            lat: requireGeometry ? latA : latA + (latB - latA) * segment.progress,
+            lng: requireGeometry ? lngA : lngA + (lngB - lngA) * segment.progress,
             nextStop: segment.stopB.stop_name,
             nextStopId: segment.stopB.real_stop_id,
             prevStop: segment.stopA.stop_name,
             nextTime: segment.stopB.arrival_time
         };
     }
+
+    if (!Array.isArray(shape) || shape.length < 2) return stopFallback();
 
     // Identifica gli indici della shape corrispondenti alle fermate A e B
     // (Cerchiamo il punto della shape più vicino a ciascuna fermata)
@@ -167,21 +172,7 @@ function interpolateWithShape(stops, shape, nowSec, delaySec = 0) {
     const idxA = findNearest(segment.stopA.stop_lat, segment.stopA.stop_lon);
     const idxB = findNearest(segment.stopB.stop_lat, segment.stopB.stop_lon);
 
-    // Se la shape è al contrario o incoerente, fallback lineare
-    if (idxA >= idxB) {
-        const latA = parseFloat(segment.stopA.stop_lat);
-        const lngA = parseFloat(segment.stopA.stop_lon);
-        const latB = parseFloat(segment.stopB.stop_lat);
-        const lngB = parseFloat(segment.stopB.stop_lon);
-        return {
-            lat: latA + (latB - latA) * segment.progress,
-            lng: lngA + (lngB - lngA) * segment.progress,
-            nextStop: segment.stopB.stop_name,
-            nextStopId: segment.stopB.real_stop_id,
-            prevStop: segment.stopA.stop_name,
-            nextTime: segment.stopB.arrival_time
-        };
-    }
+    if (idxA >= idxB) return stopFallback();
 
     // Calcola distanze cumulative tra idxA e idxB
     const subShape = shape.slice(idxA, idxB + 1);
@@ -234,7 +225,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Costanti ──────────────────────────────────────────────
     const MAX_CONCURRENT = 6;        // Fetch paralleli massimi
-    const REFRESH_INTERVAL = 60_000; // Auto-refresh ogni 60s
+    const REFRESH_INTERVAL = 25_000; // Auto-refresh ogni 25s
     const BUS_COLORS = [
         '#009E61', '#0152BB', '#E30613', '#FF9800',
         '#800080', '#00838F', '#C62828', '#1565C0',
@@ -265,7 +256,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const lastUpdateEl = document.getElementById('last-update');
     const spinnerEl    = document.querySelector('#bus-counter .spinner-small');
     const serviceButtons = document.querySelectorAll('.service-switch-btn');
-    const savedServiceMode = localStorage.getItem('actv-live-map-service');
+    const savedServiceMode = new URLSearchParams(window.location.search).get('service') || localStorage.getItem('actv-live-map-service');
     let serviceMode = ['both', 'navigation', 'automobilistico'].includes(savedServiceMode) ? savedServiceMode : 'both';
     let ndHidden = localStorage.getItem('actv-live-map-hide-nd') !== 'false';
 
@@ -281,14 +272,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function clearBusMarkers() {
         if (abortCtrl) abortCtrl.abort();
-        busMarkers.forEach(b => { map.removeLayer(b.marker); if (b.polyline) map.removeLayer(b.polyline); });
+        busMarkers.forEach(removeBusMarkerEntry);
         busMarkers.clear();
         sidePanelList.innerHTML = '';
         sidePanel.classList.add('hidden');
     }
 
     function clearNavigationMarkers() {
-        navigationMarkers.forEach(marker => map.removeLayer(marker));
+        navigationMarkers.forEach(marker => { vehicleMotion.cancel(marker); map.removeLayer(marker); });
         navigationMarkers.clear();
     }
     
@@ -340,7 +331,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }).setView([45.4384, 12.3359], 12);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19
     }).addTo(map);
 
     // ── Tooltip flottante sopra i bus ─────────────────────────
@@ -427,6 +419,32 @@ document.addEventListener('DOMContentLoaded', () => {
     let userPositionMarker = null;
     let userAccuracyCircle = null;
     const SEARCH_HISTORY_KEY = 'actv-live-map-search-history';
+    const MIN_VEHICLE_MOTION_MS = 1500;
+    const instantVehicleMotion = {
+        move(marker, target) { marker?.setLatLng?.(target); },
+        cancel() {},
+        cancelAll() {}
+    };
+    const vehicleMotion = globalThis.ACTVVehicleMotion?.createController({ duration: REFRESH_INTERVAL }) || instantVehicleMotion;
+
+    function motionNow() {
+        return globalThis.performance?.now?.() ?? Date.now();
+    }
+
+    function cycleMotionDeadline(interval = REFRESH_INTERVAL) {
+        return motionNow() + Math.max(MIN_VEHICLE_MOTION_MS, interval);
+    }
+
+    function moveVehicleMarker(marker, target, deadline, geometry, requireGeometry = true) {
+        vehicleMotion.move(marker, target, { deadline, geometry, requireGeometry, onFrame: positionBusTooltip });
+    }
+
+    function removeBusMarkerEntry(item) {
+        if (!item) return;
+        vehicleMotion.cancel(item.marker);
+        map.removeLayer(item.marker);
+        if (item.polyline) map.removeLayer(item.polyline);
+    }
 
     function escapeHtml(value) {
         return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
@@ -481,6 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // I filtri dei link restano vincoli esatti fino alla modifica della ricerca.
     filterInput.value = [initParams.get('line'), initParams.get('destination'), initParams.get('tripId')].filter(Boolean).join(', ');
 
+    window.bindMapViews?.(map, () => serviceMode, () => filterInput.value.trim());
     let filterTimeout = null;
     function applySearch() {
         clearTimeout(filterTimeout);
@@ -489,7 +508,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function clearUrlFilters() {
         const url = new URLSearchParams(window.location.search);
-        ['line', 'destination', 'tripId'].forEach(key => url.delete(key));
+        ['line', 'destination', 'tripId', 'tripIds', 'tripGroups'].forEach(key => url.delete(key));
         window.history.replaceState({}, '', window.location.pathname + (url.size ? '?' + url : ''));
     }
     function setPanel(panel, button, open) {
@@ -955,32 +974,71 @@ document.addEventListener('DOMContentLoaded', () => {
         const points = geometry
             .map(point => ({ lat: Number(point?.lat), lng: Number(point?.lng) }))
             .filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lng));
-        return points.length > 1 ? points : [];
+        return points.length > 1 ? (globalThis.ACTVVehicleMotion?.cleanRoute?.(points) || points) : [];
     }
 
-    async function fetchShapeGeometry(url, tripId) {
+    async function fetchShapeEntries(url) {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 15000);
         try {
             const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const payload = await response.json();
-            const entries = Array.isArray(payload)
-                ? payload
-                : Array.isArray(payload?.shapes) ? payload.shapes : [];
-            const exact = entries.find(entry => String(entry?.trip_id || '') === String(tripId));
-            const candidate = exact;
-            const geometry = shapeGeometry(candidate);
-            console.debug('[live-map] risposta shape', {
-                url,
-                status: response.status,
-                entries: entries.length,
-                exactTrip: Boolean(exact),
-                points: geometry.length
-            });
-            return geometry;
+            return Array.isArray(payload) ? payload : Array.isArray(payload?.shapes) ? payload.shapes : [];
         } finally {
             clearTimeout(timeout);
+        }
+    }
+
+    async function fetchShapeGeometry(url, tripId) {
+        const entries = await fetchShapeEntries(url);
+        return shapeGeometry(entries.find(entry => String(entry?.trip_id || '') === tripId));
+    }
+
+    let loadingBusShapes = false;
+    async function loadRealtimeBusShapes() {
+        if (loadingBusShapes) return;
+        const byTrip = new Map();
+        const now = Date.now();
+        busMarkers.forEach((item, id) => {
+            const trip = String(item.busData.trip_id || '');
+            if (!trip || item.shape?.length > 1 || item.shapeRetryAt > now) return;
+            item.shapeRetryAt = now + 60_000;
+            if (!byTrip.has(trip)) byTrip.set(trip, []);
+            byTrip.get(trip).push({ id, item });
+        });
+        if (!byTrip.size) return;
+        loadingBusShapes = true;
+        try {
+            const trips = [...byTrip.keys()];
+            for (let i = 0; i < trips.length && serviceMode !== 'navigation'; i += 20) {
+                const batch = trips.slice(i, i + 20);
+                const params = new URLSearchParams({ tripIds: batch.join(','), service: 'automobilistico', snap: '0' });
+                for (const cached of [false, true]) {
+                    if (cached) {
+                        const missing = batch.filter(trip => byTrip.has(trip));
+                        if (!missing.length) break;
+                        params.set('tripIds', missing.join(','));
+                        params.set('cache', '1');
+                    }
+                    const entries = await fetchShapeEntries(`/api/lines-shapes?${params}`).catch(() => []);
+                    for (const entry of entries) {
+                        // La lista delle fermate non descrive la strada.
+                        if (!Array.isArray(entry?.shape) || entry.shape.length < 2) continue;
+                        const trip = String(entry.trip_id);
+                        const geometry = shapeGeometry(entry);
+                        if (geometry.length < 2) continue;
+                        for (const { id, item } of byTrip.get(trip) || []) {
+                            if (busMarkers.get(id) === item && String(item.busData.trip_id || '') === trip) {
+                                item.shape = geometry;
+                            }
+                        }
+                        byTrip.delete(trip);
+                    }
+                }
+            }
+        } finally {
+            loadingBusShapes = false;
         }
     }
 
@@ -1017,8 +1075,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 try {
                     const geometry = await fetchShapeGeometry(url, tripId);
                     if (geometry.length < 2) continue;
-                    if (selectedShapeTripId !== id) return;
-                    item.shape = geometry;
+                    if (selectedShapeTripId !== id || busMarkers.get(id) !== item || String(item.busData.trip_id) !== tripId) return;
                     item.polyline = L.polyline(geometry.map(point => [point.lat, point.lng]), {
                         color: getColor(item.busData.route_short_name || ''), weight: 5, opacity: .78
                     }).addTo(map);
@@ -1085,26 +1142,35 @@ document.addEventListener('DOMContentLoaded', () => {
             if (serviceMode === 'automobilistico') { clearNavigationMarkers(); return; }
             const active = new Set();
             const query = filterInput.value.trim().toLowerCase();
+            const nowSec = Date.now() / 1000;
+            const isUsable = vehicle => validVehiclePosition(vehicle)
+                || (vehicle.stale && validVehiclePosition({ ...vehicle, position_timestamp: null })
+                    && (vehicle.position_timestamp == null || nowSec - vehicle.position_timestamp <= 900));
             (Array.isArray(vehicles) ? vehicles : []).forEach(vehicle => {
                 const position = vehicle.vehicle_position;
                 const rawLine = String(vehicle.route_short_name || vehicle.route_id || '');
                 const id = vehicleKey(vehicle);
                 if (!id) return;
-                if (!validVehiclePosition(vehicle)) return;
+                if (!isUsable(vehicle)) return;
                 if (!rawLine && ndHidden) return;
                 if (!matchesVehicleFilter(vehicle, query, new URLSearchParams(window.location.search), searchFields)) return;
                 active.add(id);
                 const lineName = navigationLineName(vehicle);
                 const color = navigationColors.get(String(vehicle.route_id || '')) || navigationColors.get(lineName) || '#5B5B5B';
                 const icon = makeNavigationIcon(lineName, color);
+                const target = [Number(position.lat), Number(position.lon)];
+                const popup = `<strong>⛴ Navigazione ${escapeHtml(lineName)}</strong><br>Trip ${escapeHtml(vehicle.trip_id || '-')}<br>${escapeHtml(positionAgeLabel(vehicle))}<br>${vehicle.status === 'cancelled' ? actvT('js.rr.cancelled','Corsa cancellata') : vehicle.status === 'delayed' ? `Ritardo: ${Math.round((vehicle.delay_seconds || 0) / 60)} min` : actvT('js.live.scheduled','Programmata')}`;
                 const old = navigationMarkers.get(id);
-                if (old) map.removeLayer(old);
-                const marker = L.marker([Number(position.lat), Number(position.lon)], { icon })
-                    .bindPopup(`<strong>⛴ Navigazione ${escapeHtml(lineName)}</strong><br>Trip ${escapeHtml(vehicle.trip_id || '-')}<br>${escapeHtml(positionAgeLabel(vehicle))}<br>${vehicle.status === 'cancelled' ? actvT('js.rr.cancelled','Corsa cancellata') : vehicle.status === 'delayed' ? `Ritardo: ${Math.round((vehicle.delay_seconds || 0) / 60)} min` : actvT('js.live.scheduled','Programmata')}`)
-                    .addTo(map);
-                navigationMarkers.set(id, marker);
+                if (old) {
+                    moveVehicleMarker(old, target, cycleMotionDeadline(), null, false);
+                    old.setIcon?.(icon);
+                    old.setPopupContent?.(popup);
+                } else {
+                    const marker = L.marker(target, { icon }).bindPopup(popup).addTo(map);
+                    navigationMarkers.set(id, marker);
+                }
             });
-            navigationMarkers.forEach((marker, id) => { if (!active.has(id)) { map.removeLayer(marker); navigationMarkers.delete(id); } });
+            navigationMarkers.forEach((marker, id) => { if (!active.has(id)) { vehicleMotion.cancel(marker); map.removeLayer(marker); navigationMarkers.delete(id); } });
             window.ACTVPerf?.mark('navigation-load-end', { vehicles: navigationMarkers.size });
         } catch (error) {
             if (version !== navigationLoadVersion) return;
@@ -1130,17 +1196,40 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadRealtimeBusVehicles(signal) {
         window.ACTVPerf?.mark('realtime-bus-load-start');
-        const response = await fetch('/api/realtime/vehicles?service=automobilistico', { signal, cache: 'no-store' });
-        if (!response.ok) return false;
-        const payload = await response.json();
-        if (!payload || !Array.isArray(payload.vehicles) || !payload.vehicles.some(vehicle => validVehiclePosition(vehicle))) return false;
+        // Errori transitori di rete/API sono frequenti: riprova due volte
+        // prima di degradare tutta la mappa sulle posizioni stimate.
+        let payload = null;
+        for (let attempt = 0; attempt < 3 && !signal.aborted; attempt++) {
+            try {
+                const response = await fetch('/api/realtime/vehicles?service=automobilistico', { signal, cache: 'no-store' });
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data) payload = data;
+                    // Anche un 200 con elenco vuoto puo' essere un vuoto di
+                    // feed momentaneo: riprova prima di stimare tutto.
+                    if (Array.isArray(payload?.vehicles) && payload.vehicles.length) break;
+                }
+            } catch (error) {
+                if (signal.aborted) throw error;
+            }
+            if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1500));
+        }
+        if (!payload || !Array.isArray(payload.vehicles) || !payload.vehicles.length) return false;
+        // Se il feed e' fermo, tutti i timestamp risultano obsoleti insieme:
+        // le ultime posizioni reali restano piu' affidabili delle stime.
+        const feedStalled = !payload.vehicles.some(vehicle => validVehiclePosition(vehicle));
+        const nowSec = Date.now() / 1000;
+        const isUsable = vehicle => validVehiclePosition(vehicle)
+            || (feedStalled && validVehiclePosition({ ...vehicle, position_timestamp: null })
+                && (vehicle.position_timestamp == null || nowSec - vehicle.position_timestamp <= 900));
+        if (!payload.vehicles.some(isUsable)) return false;
 
         const query = filterInput.value.trim().toLowerCase();
         const active = new Set();
         let shown = 0;
         payload.vehicles.forEach(vehicle => {
             const position = vehicle.vehicle_position;
-            if (!validVehiclePosition(vehicle)) return;
+            if (!isUsable(vehicle)) return;
             const rawLine = String(vehicle.route_short_name || vehicle.route_id || '');
             // Posizioni senza identificativo realtime e senza corrispondenza
             // GTFS sono normalmente mezzi in deposito/parcheggio: non mostrare
@@ -1151,22 +1240,51 @@ document.addEventListener('DOMContentLoaded', () => {
             const id = vehicleKey(vehicle);
             if (!id) return;
             active.add(id); shown++;
-            const old = busMarkers.get(id);
-            if (old) { map.removeLayer(old.marker); if (old.polyline) map.removeLayer(old.polyline); }
             const routeColor = String(vehicle.route_color || '');
-            const marker = L.marker([Number(position.lat), Number(position.lon)], {
-                icon: makeBusIcon(lineName, /^#[0-9a-f]{6}$/i.test(routeColor) ? routeColor : getColor(lineName), 'realtime')
-            }).bindPopup(realtimePopup(vehicle, lineName)).addTo(map);
-            const item = { marker, polyline: null, shape: null, currentPos: position, busData: vehicle, status: 'REALTIME' };
-            busMarkers.set(id, item);
-            bindBusInteractions(id, item);
+            const target = [Number(position.lat), Number(position.lon)];
+            const deadline = cycleMotionDeadline();
+            const icon = makeBusIcon(lineName, /^#[0-9a-f]{6}$/i.test(routeColor) ? routeColor : getColor(lineName), 'realtime');
+            const popup = realtimePopup(vehicle, lineName);
+            const tripId = String(vehicle.trip_id || '');
+            let item = busMarkers.get(id);
+            if (item) {
+                const tripChanged = String(item.busData.trip_id || '') !== tripId;
+                if (tripChanged) {
+                    item.shape = null;
+                    item.shapeRetryAt = 0;
+                    if (item.polyline) map.removeLayer(item.polyline);
+                    item.polyline = null;
+                }
+                const previous = item.currentPos;
+                if (tripChanged || item.status !== 'REALTIME' || Number(previous?.lat) !== target[0] || Number(previous?.lon) !== target[1]) {
+                    moveVehicleMarker(item.marker, target, deadline, item.shape);
+                }
+                item.marker.setIcon?.(icon);
+                item.marker.setPopupContent?.(popup);
+                item.currentPos = position;
+                item.busData = vehicle;
+                item.status = 'REALTIME';
+            } else {
+                const marker = L.marker(target, { icon }).bindPopup(popup).addTo(map);
+                item = {
+                    marker,
+                    polyline: null,
+                    shape: null,
+                    currentPos: position,
+                    busData: vehicle,
+                    status: 'REALTIME'
+                };
+                busMarkers.set(id, item);
+                bindBusInteractions(id, item);
+            }
         });
         busMarkers.forEach((item, id) => {
-            if (!active.has(id)) { map.removeLayer(item.marker); if (item.polyline) map.removeLayer(item.polyline); busMarkers.delete(id); }
+            if (!active.has(id)) { removeBusMarkerEntry(item); busMarkers.delete(id); }
         });
         sidePanelList.innerHTML = '';
         sidePanel.classList.add('hidden');
         spinnerEl.classList.add('hidden');
+        void loadRealtimeBusShapes();
         counterText.textContent = `${shown} bus realtime sulla mappa`;
         lastUpdateEl.textContent = `Dati ricevuti ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
         window.ACTVPerf?.mark('realtime-bus-load-end', { vehicles: shown });
@@ -1199,10 +1317,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (buses.length === 0) {
                 // Pulisci tutto se nessun bus trovato
-                busMarkers.forEach(b => {
-                    map.removeLayer(b.marker);
-                    if (b.polyline) map.removeLayer(b.polyline);
-                });
+                busMarkers.forEach(removeBusMarkerEntry);
                 busMarkers.clear();
                 sidePanelList.innerHTML = '';
                 sidePanel.classList.add('hidden');
@@ -1231,15 +1346,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (signal.aborted) return;
 
                     const stops = posData.stops;
-                    const shape = posData.shape;
+                    const shape = globalThis.ACTVVehicleMotion?.cleanRoute?.(posData.shape) || posData.shape;
                     
                     // pos = dove dovrebbe essere con 0 delay
-                    let pos = interpolateWithShape(stops, shape, nowSec);
+                    let pos = interpolateWithShape(stops, shape, nowSec, 0, true);
                     if (!pos) {
                         if (busMarkers.has(bus.trip_id)) {
-                            const old = busMarkers.get(bus.trip_id);
-                            map.removeLayer(old.marker);
-                            if (old.polyline) map.removeLayer(old.polyline);
+                            removeBusMarkerEntry(busMarkers.get(bus.trip_id));
                             busMarkers.delete(bus.trip_id);
                         }
                         return;
@@ -1267,12 +1380,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (diff > 43200) diff -= 86400;
                         else if (diff < -43200) diff += 86400;
                         delayInfo.delaySec = diff;
-                        pos = interpolateWithShape(stops, shape, nowSec, delayInfo.delaySec);
+                        pos = interpolateWithShape(stops, shape, nowSec, delayInfo.delaySec, true);
                         if (!pos) {
                             if (busMarkers.has(bus.trip_id)) {
-                                const old = busMarkers.get(bus.trip_id);
-                                map.removeLayer(old.marker);
-                                if (old.polyline) map.removeLayer(old.polyline);
+                                removeBusMarkerEntry(busMarkers.get(bus.trip_id));
                                 busMarkers.delete(bus.trip_id);
                             }
                             return;
@@ -1314,22 +1425,32 @@ document.addEventListener('DOMContentLoaded', () => {
                     const status = 'SCHEDULED_NO_DATA';
                     const icon = makeBusIcon(bus.route_short_name, color, status);
 
-                    // Rimuovi il vecchio marker per questo trip
-                    if (busMarkers.has(bus.trip_id)) {
-                        const old = busMarkers.get(bus.trip_id);
-                        map.removeLayer(old.marker);
-                        if (old.polyline) map.removeLayer(old.polyline);
+                    const target = [pos.lat, pos.lng];
+                    const deadline = cycleMotionDeadline();
+                    const popup = makePopup(bus, pos, delayInfo);
+                    let item = busMarkers.get(bus.trip_id);
+                    if (item) {
+                        moveVehicleMarker(item.marker, target, deadline, shape);
+                        item.marker.setIcon?.(icon);
+                        item.marker.setPopupContent?.(popup);
+                        item.shape = shape;
+                        item.currentPos = pos;
+                        item.busData = bus;
+                        item.status = 'ESTIMATED';
+                    } else {
+                        const marker = L.marker(target, { icon }).bindPopup(popup).addTo(map);
+                        item = {
+                            marker,
+                            polyline: null,
+                            shape,
+                            currentPos: pos,
+                            busData: bus,
+                            status: 'ESTIMATED'
+                        };
+                        busMarkers.set(bus.trip_id, item);
+                        bindBusInteractions(bus.trip_id, item);
                     }
-
-                    // Aggiungi il nuovo
-                    const marker = L.marker([pos.lat, pos.lng], { icon })
-                        .bindPopup(makePopup(bus, pos, delayInfo))
-                        .addTo(map);
-
-                    const item = { marker, polyline: null, shape, currentPos: pos, busData: bus, status: 'ESTIMATED' };
                     positionedTrips.add(bus.trip_id);
-                    busMarkers.set(bus.trip_id, item);
-                    bindBusInteractions(bus.trip_id, item);
                 } catch (e) { }
 
                 loaded++;
@@ -1356,8 +1477,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Rimuovi i bus non più in servizio
             for (let [tripId, b] of busMarkers.entries()) {
                 if (!positionedTrips.has(tripId)) {
-                    map.removeLayer(b.marker);
-                    if (b.polyline) map.removeLayer(b.polyline);
+                    removeBusMarkerEntry(b);
                     busMarkers.delete(tripId);
                 }
             }
@@ -1369,7 +1489,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (e) {
             if (e.name !== 'AbortError') {
-                busMarkers.forEach(item => { map.removeLayer(item.marker); if (item.polyline) map.removeLayer(item.polyline); });
+                busMarkers.forEach(removeBusMarkerEntry);
                 busMarkers.clear();
                 spinnerEl.classList.add('hidden');
                 counterText.textContent = actvT('js.live.loadErr','Errore di caricamento');
@@ -1377,190 +1497,30 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // ── Gestione Sovrapposizioni (Collision Detection) ────────
+    // Se i marker si sovrappongono, separa le icone in pixel. Le coordinate
+    // del bus e il percorso dell'animazione restano quelli del veicolo.
     function updateMarkerSizes() {
-        const visibleMarkers = [];
-        
-        // 1. Reset all markers FIRST
-        busMarkers.forEach(b => {
-            const el = b.marker.getElement();
-            if (el) {
-                const icon = el.querySelector('.bus-icon');
-                if (icon) icon.classList.remove('mini');
-                b.marker.setZIndexOffset(0);
-                // Reset position to original calculation (stored in currentPos)
-                // We need to store original latlng to reset if displaced
-                if (b.originalLatLng) {
-                    b.marker.setLatLng(b.originalLatLng);
-                } else {
-                    b.originalLatLng = b.marker.getLatLng();
-                }
-            }
+        const iconsByPosition = new Map();
+        const overview = map.getZoom?.() < 15;
+        busMarkers.forEach(({ marker }) => {
+            const icon = marker.getElement()?.querySelector('.bus-icon');
+            if (!icon) return;
+            icon.style.translate = '';
+            const point = marker.getLatLng();
+            if (!overview || !map.getBounds().contains(point)) return;
+            const pixel = map.latLngToLayerPoint(point);
+            const key = `${Math.round(pixel.x / 16)},${Math.round(pixel.y / 16)}`;
+            if (!iconsByPosition.has(key)) iconsByPosition.set(key, []);
+            iconsByPosition.get(key).push(icon);
         });
-
-        // 2. Filter visible markers
-        busMarkers.forEach((val, key) => {
-            if (map.getBounds().contains(val.marker.getLatLng())) {
-                visibleMarkers.push({
-                    key: key,
-                    marker: val.marker,
-                    shape: val.shape,
-                    originalLatLng: val.originalLatLng || val.marker.getLatLng(),
-                    screenPos: map.latLngToLayerPoint(val.marker.getLatLng()),
-                    status: val.status
-                });
-            }
-        });
-
-        const COLLISION_DIST = 26; // pixels
-        const COLLISION_DIST_SQ = COLLISION_DIST * COLLISION_DIST;
-
-        // Group into clusters
-        // Simple disjoint-set or just iterative clustering
-        // For simplicity: iterate and check collisions. 
-        // If collision: try displacement. If fail: miniaturize.
-        
-        // Multi-pass approach:
-        
-        // Pass 1: Detect heavy collisions
-        for (let i = 0; i < visibleMarkers.length; i++) {
-            const m1 = visibleMarkers[i];
-            let cluster = [m1];
-            
-            for (let j = i + 1; j < visibleMarkers.length; j++) {
-                const m2 = visibleMarkers[j];
-                const dx = m1.screenPos.x - m2.screenPos.x;
-                const dy = m1.screenPos.y - m2.screenPos.y;
-                if ((dx*dx + dy*dy) < COLLISION_DIST_SQ) {
-                    cluster.push(m2);
-                }
-            }
-
-            if (cluster.length > 1) {
-                resolveCluster(cluster);
-            }
-        }
-    }
-
-    function resolveCluster(cluster) {
-        // Sort by priority (Realtime > Scheduled)
-        // cluster.sort((a,b) => (a.status === 'REALTIME' ? -1 : 1));
-
-        // Try displacement along shape
-        let displacementPossible = true;
-        const DISPLACEMENT_STEP = 0.00015; // ~15-20 meters lat/lon degrees approximation
-
-        cluster.forEach((item, idx) => {
-            if (idx === 0) return; // Keep first one anchored (usually the most accurate or just pivot)
-            
-            // If item has shape, try to move it back/forth
-            if (item.shape && item.shape.length > 5) {
-                // Find nearest point index on shape from original pos
-                // Then move +/- N points
-                // Simplified: Just shift LatLng slightly along the bearing of the shape? 
-                // Or just naive lat/lon shift if we want to be fast.
-                // Better: move along the polyline.
-                
-                // Let's implement a simple shift: 
-                // We shift alternate items forward and backward
-                const direction = (idx % 2 === 0) ? 1 : -1;
-                const magnitude = Math.ceil(idx / 2); 
-                
-                // Find index on shape
-                // We stored 'currentPos' which had 'lat'/'lng'. 
-                // But finding exact index on shape is expensive every frame.
-                // Let's just use a naive offset if strictly visual.
-                // BUT user said "spostali un po' prima o un po' dopo, sempre sulla loro shape".
-                // So we MUST stick to shape.
-                
-                // We need to re-find position on shape. 
-                // Fortunately, we have the full shape array.
-                
-                // Optimized find:
-                let bestIdx = -1;
-                let minD = Infinity;
-                const searchRadius = 0.005; // optimization
-                for (let k=0; k<item.shape.length; k++) {
-                    const latDiff = item.shape[k].lat - item.originalLatLng.lat;
-                    const lonDiff = item.shape[k].lng - item.originalLatLng.lng;
-                    if (Math.abs(latDiff) > searchRadius || Math.abs(lonDiff) > searchRadius) continue;
-                    
-                    const d = latDiff*latDiff + lonDiff*lonDiff;
-                    if(d < minD) { minD = d; bestIdx = k; }
-                }
-
-                if (bestIdx !== -1) {
-                    // Shift index
-                    let newIdx = bestIdx + (direction * magnitude * 2); // Jump 2 points per step to ensure visibility
-                    // Clamp
-                    newIdx = Math.max(0, Math.min(newIdx, item.shape.length - 1));
-                    
-                    const newPt = item.shape[newIdx];
-                    item.marker.setLatLng([newPt.lat, newPt.lng]);
-                    
-                    // Update screen pos for next checks? No, local resolution.
-                } else {
-                    displacementPossible = false;
-                }
-            } else {
-                displacementPossible = false; // No shape, can't displace on shape
-            }
-        });
-
-        // If displacement failed or improved visibility but still tight? 
-        // User said: "se è impossibile usa il bollino piccolo"
-        // Let's re-check collisions after displacement?
-        // Computing screen positions again is expensive.
-        // Let's check distance *after* displacement.
-        
-        // Re-check first vs others (simplified)
-        const p0 = map.latLngToLayerPoint(cluster[0].marker.getLatLng());
-        let stillColliding = false;
-        
-        for (let i=1; i<cluster.length; i++) {
-            const pi = map.latLngToLayerPoint(cluster[i].marker.getLatLng());
-            const dx = p0.x - pi.x;
-            const dy = p0.y - pi.y;
-            if ((dx*dx + dy*dy) < (20*20)) { // 20px threshold for mini-dots
-                stillColliding = true; 
-                break;
-            }
-        }
-
-        if (!displacementPossible || stillColliding) {
-            // Miniaturize ALL in cluster
-            cluster.forEach(item => {
-                const el = item.marker.getElement()?.querySelector('.bus-icon');
-                //if (el) el.classList.add('mini');
-                // Even mini dots must not overlap!
-                // Apply Mini-Displacement: Jitter or Grid
-                
-                // Since we might have failed shape displacement or don't have shape,
-                // we fallback to slight screen-space offset for mini-dots.
-                // "anche i bollini biccoli non si devono sovrappore"
-                
-                // Circle layout around the center?
-                
+        iconsByPosition.forEach(icons => {
+            if (icons.length < 2) return;
+            const radius = Math.max(19, icons.length * 5);
+            icons.forEach((icon, index) => {
+                const angle = 2 * Math.PI * index / icons.length;
+                icon.style.translate = `${Math.round(radius * Math.cos(angle))}px ${Math.round(radius * Math.sin(angle))}px`;
             });
-            
-            // Apply circle layout for minis
-             const center = cluster[0].originalLatLng;
-             const angleStep = (2 * Math.PI) / cluster.length;
-             const radius = 0.00015; // Small geo radius
-             
-             cluster.forEach((item, idx) => {
-                 // Reposition around center
-                 if (idx === 0) return; // Keep one center
-                 const angle = idx * angleStep;
-                 const latOffset = radius * Math.cos(angle);
-                 const lngOffset = radius * Math.sin(angle) * 1.5; // Aspect ratio correction
-                 
-                 item.marker.setLatLng([
-                     center.lat + latOffset,
-                     center.lng + lngOffset
-                 ]);
-             });
-        }
+        });
     }
 });
 

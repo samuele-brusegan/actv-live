@@ -12,21 +12,21 @@
         <link rel="stylesheet" href="/css/routeDetails.css">
         <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
         <script src="/js/favoriteRoutes.js"></script>
+        <script src="/js/journey.js"></script>
         <script src="/js/routeDetails.js"></script>
     </head>
     <body>
 
         <!-- Header -->
         <div class="header-green">
-            <div style="height: 20px;">
-                <a href="javascript:history.back()" class="back-button" aria-label="<?= te('ui.back') ?>">&larr;</a>
-            </div>
+            <a href="javascript:history.back()" class="back-button" aria-label="<?= te('ui.back') ?>"><?= getIcon('arrow_back', 24) ?></a>
             <h1 class="visually-hidden"><?= te('routeResults.details') ?></h1>
         </div>
 
         <!-- Main Content -->
         <div class="main-content">
 
+            <button type="button" class="journey-start" id="journey-start" hidden><?= te('flow.start') ?></button>
             <!-- Info "parti da qui" (popolata via JS se l'utente è vicino) -->
             <div id="leave-info" class="leave-info" style="display: none;"></div>
 

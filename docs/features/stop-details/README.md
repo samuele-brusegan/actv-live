@@ -13,7 +13,7 @@ This is a **large feature**; its sub-problems are documented separately:
 
 - [realtime-passages.md](realtime-passages.md) — fetching live passages and the GTFS
   scheduled fallback (`/api/stop-lines`, `/api/gtfs-passages`).
-- [delay-notifications.md](delay-notifications.md) — local delay monitoring and
+- [delay-notifications.md](delay-notifications.md) — Web Push and local
   notifications for favourite stops.
 - [favorites.md](favorites.md) — `localStorage`-based favourite stops.
 
