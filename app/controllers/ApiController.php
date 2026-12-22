@@ -919,6 +919,7 @@ class ApiController {
             $items = GtfsRealtime::read('vehicles');
             return $items ?: GtfsRealtime::lastKnown('vehicles');
         });
+        $this->checkGtfsRealign('navigation', $vehicles);
         $vehicles = $this->filterRequestedVehicles($vehicles);
         $tripsFile = BASE_PATH . '/data/gtfs/cache/navigation/trips.json';
         $routesFile = BASE_PATH . '/data/gtfs/cache/navigation/routes.json';
@@ -998,6 +999,7 @@ class ApiController {
             $items = $this->enrichRealtimeVehicleTrips($items, $service);
             return $service === 'automobilistico' ? $this->guessBusRoutes($items) : $items;
         });
+        $this->checkGtfsRealign($service, $vehicles);
         $selected = $this->filterRequestedVehicles($vehicles);
         // ?nearby=<metri>: oltre ai mezzi richiesti, restituisce anche quelli
         // entro il raggio da essi (es. i bus vicini alla corsa seguita).
@@ -1229,6 +1231,29 @@ class ApiController {
             }
         }
         return $vehicles;
+    }
+
+    /**
+     * Se i trip_id del feed realtime appartengono a una release GTFS diversa
+     * dallo statico pubblicato, i resolver attribuirebbero le corse a caso:
+     * il manager ne avvia il riallineamento in background. Best-effort.
+     */
+    private function checkGtfsRealign(string $service, array $vehicles): void
+    {
+        try {
+            $ids = [];
+            foreach ($vehicles as $vehicle) {
+                // Posizioni di un feed fermo (stale): non indicano la release corrente.
+                if (!empty($vehicle['stale'])) continue;
+                $id = (string) ($vehicle['trip_id_rt'] ?? $vehicle['trip_id'] ?? '');
+                if ($id !== '') $ids[] = $id;
+            }
+            if (!$ids) return;
+            require_once BASE_PATH . '/app/services/GtfsUpdateManager.php';
+            (new GtfsUpdateManager())->maybeAutoRealign($service, $ids);
+        } catch (Throwable $e) {
+            // Il feed posizioni deve restare veloce anche se il check fallisce.
+        }
     }
 
     private function requestedTripIds(): array {

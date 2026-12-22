@@ -5,6 +5,15 @@ class GtfsUpdateManager
     private const DEFAULT_URL = 'https://actv.avmspa.it/sites/default/files/attachments/opendata/automobilistico/actv_aut.zip';
     private const CRON_MARKER_START = '# BEGIN BUSSOLA GTFS UPDATE';
     private const CRON_MARKER_END = '# END BUSSOLA GTFS UPDATE';
+    // Distanza minima tra due avvii automatici (riallineamento o cambio feed):
+    // evita di rilanciare a ogni richiesta/tick se l'import fallisce.
+    private const AUTO_TRIGGER_COOLDOWN = 1800;
+    // Se i cambi feed sono periodici, il controllo HEAD si concentra nella
+    // finestra che precede il cambio atteso invece di girare a ogni tick.
+    private const CHANGE_CHECK_LEAD = 21600;
+    // Intervalli (giorni) entro cui una sequenza di cambi e' considerata periodica.
+    private const PERIODIC_MIN_DAYS = 5;
+    private const PERIODIC_MAX_DAYS = 9;
     private const TABLE_FILES = [
         'routes' => 'routes.txt',
         'trips' => 'trips.txt',
@@ -51,6 +60,11 @@ class GtfsUpdateManager
             'weekday' => 1,
             'time' => '03:00:00',
             'last_scheduled_week' => null,
+            // Riallineamento automatico quando i trip_id del feed realtime non
+            // corrispondono alla release del GTFS statico pubblicato.
+            'auto_realign' => true,
+            'seen_feed_modified' => null,
+            'change_times' => [],
         ], $this->normalizeConfig($this->readJson($this->configFile)));
     }
 
@@ -59,6 +73,9 @@ class GtfsUpdateManager
         $previous = $this->getConfig();
         $config = $previous;
         $config['enabled'] = filter_var($input['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if (array_key_exists('auto_realign', $input)) {
+            $config['auto_realign'] = filter_var($input['auto_realign'], FILTER_VALIDATE_BOOLEAN);
+        }
         $weekday = (int) ($input['weekday'] ?? 1);
         $config['weekday'] = max(1, min(7, $weekday));
         $time = (string) ($input['time'] ?? '03:00:00');
@@ -95,28 +112,24 @@ class GtfsUpdateManager
         $updated = $this->removeManagedCronBlock($current);
         $expression = null;
         if (!empty($config['enabled'])) {
-            [$hour, $minute, $second] = array_map('intval', explode(':', $config['time']));
-            $cronWeekday = (int) $config['weekday'] === 7 ? 0 : (int) $config['weekday'];
             $php = $this->resolvePhpCliBinary();
             if ($php === null) {
                 throw new RuntimeException('PHP CLI non trovato per la pianificazione cron.');
             }
-            $script = BASE_PATH . '/scripts/update_gtfs.php';
+            // Il tick gira spesso: decide lui quando avviare davvero
+            // l'aggiornamento (cambio versione del feed o schedule settimanale
+            // come rete di sicurezza), cosi' l'import avviene quando la
+            // versione pubblicata cambia e non a un orario fisso.
+            $script = BASE_PATH . '/scripts/gtfs_update_tick.php';
             $log = $this->runtimeDir . '/cron.log';
-            $expression = "$minute $hour * * $cronWeekday";
-            $commandParts = [];
-            if ($second > 0) {
-                $commandParts[] = 'sleep ' . $second . ' &&';
-            }
-            $commandParts[] = implode(' ', [
+            $expression = '*/10 * * * *';
+            $command = implode(' ', [
                 escapeshellarg($php),
                 escapeshellarg($script),
-                '--trigger=scheduled',
                 '>>',
                 escapeshellarg($log),
                 '2>&1',
             ]);
-            $command = implode(' ', $commandParts);
             $block = self::CRON_MARKER_START . "\n" .
                 "CRON_TZ=UTC\n" .
                 $expression . ' ' . $command . "\n" .
@@ -234,10 +247,18 @@ class GtfsUpdateManager
 
         $cacheFile = BASE_PATH . '/data/gtfs/cache/stops.json';
         $navCacheFile = BASE_PATH . '/data/gtfs/cache/navigation/stops.json';
+        $config = $this->getConfig();
+        $expectedChange = self::expectedNextChange((array) ($config['change_times'] ?? []));
         return [
-            'config' => $this->getConfig(),
+            'config' => $config,
             'state' => $this->getState(),
             'database' => $database,
+            'releases' => [
+                'automobilistico' => $this->staticRelease('automobilistico'),
+                'navigation' => $this->staticRelease('navigation'),
+                'seen_feed_modified' => $config['seen_feed_modified'] ?? null,
+                'expected_next_change' => $expectedChange ? date(DATE_ATOM, $expectedChange) : null,
+            ],
             'cache_updated_at' => is_file($cacheFile) ? date(DATE_ATOM, filemtime($cacheFile)) : null,
             'navigation_cache_updated_at' => is_file($navCacheFile) ? date(DATE_ATOM, filemtime($navCacheFile)) : null,
             'log_tail' => $this->tailLog(30),
@@ -541,6 +562,177 @@ class GtfsUpdateManager
             return true;
         }
         return false;
+    }
+
+    /**
+     * Invocato dal cron ogni pochi minuti. Avvia l'aggiornamento quando il
+     * feed pubblicato e' cambiato (Last-Modified diverso da quello importato)
+     * e, come rete di sicurezza, quando scatta la pianificazione settimanale.
+     */
+    public function tick(): array
+    {
+        $result = ['feed_change' => false, 'scheduled' => false, 'started' => false];
+        if ($this->feedVersionChanged()) {
+            $result['feed_change'] = true;
+            $result['started'] = $this->startAutoUpdate('feed-change');
+        }
+        if ($this->runScheduledIfDue()) {
+            $result['scheduled'] = true;
+            $result['started'] = true;
+        }
+        return $result;
+    }
+
+    /**
+     * True se il feed pubblicato e' piu' recente di quello importato.
+     * Registra in config il Last-Modified osservato e gli orari dei cambi:
+     * se risultano periodici, il controllo HEAD si posiziona sulla finestra
+     * del cambio atteso anziche' girare a ogni tick.
+     */
+    private function feedVersionChanged(): bool
+    {
+        $config = $this->getConfig();
+        $expected = self::expectedNextChange((array) ($config['change_times'] ?? []));
+        if ($expected !== null && time() < $expected - self::CHANGE_CHECK_LEAD) return false;
+        try {
+            $feed = $this->selectFeed();
+        } catch (Throwable $e) {
+            return false;
+        }
+        $seen = (string) ($config['seen_feed_modified'] ?? '');
+        $current = (string) ($feed['last_modified'] ?? '');
+        if ($current === '' || $current === $seen) return false;
+
+        $config['seen_feed_modified'] = $current;
+        $times = array_values(array_unique(array_map('intval', (array) ($config['change_times'] ?? []))));
+        if ($feed['timestamp'] > 0 && !in_array($feed['timestamp'], $times, true)) {
+            $times[] = $feed['timestamp'];
+            $config['change_times'] = array_slice($times, -12);
+        }
+        $this->writeJson($this->configFile, $config);
+
+        // La versione appena pubblicata va importata solo se non e' gia'
+        // quella caricata dall'ultimo aggiornamento riuscito.
+        $imported = strtotime((string) ($this->getState()['feed_last_modified'] ?? '')) ?: 0;
+        return $feed['timestamp'] > $imported;
+    }
+
+    /**
+     * Timestamp previsto del prossimo cambio feed, o null se i cambi osservati
+     * non sono periodici (o troppo pochi per giudicare).
+     */
+    public static function expectedNextChange(array $changeTimes): ?int
+    {
+        $times = array_values(array_unique(array_map('intval', $changeTimes)));
+        sort($times);
+        if (count($times) < 3) return null;
+        $intervals = [];
+        for ($i = 1; $i < count($times); $i++) {
+            $intervals[] = $times[$i] - $times[$i - 1];
+        }
+        foreach ($intervals as $interval) {
+            if ($interval < self::PERIODIC_MIN_DAYS * 86400 || $interval > self::PERIODIC_MAX_DAYS * 86400) {
+                return null;
+            }
+        }
+        sort($intervals);
+        return $times[count($times) - 1] + $intervals[intdiv(count($intervals), 2)];
+    }
+
+    /** Release GTFS contenuta in un trip_id (AUT_ACTV_801_8140 -> '801'). */
+    public static function tripRelease(?string $tripId): ?string
+    {
+        return preg_match('/_(\d+)_\d+$/', (string) $tripId, $m) ? $m[1] : null;
+    }
+
+    /**
+     * Release del GTFS statico pubblicato per il servizio: letta dalla prima
+     * chiave di trips.json (bastano pochi KB), con fallback sul DB.
+     */
+    public function staticRelease(string $service = 'automobilistico'): ?string
+    {
+        $tripsFile = BASE_PATH . '/data/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '') . '/trips.json';
+        if (is_file($tripsFile)) {
+            $head = (string) @file_get_contents($tripsFile, false, null, 0, 8192);
+            if (preg_match('/"([^"]+)"\s*:/', $head, $m)) {
+                $release = self::tripRelease($m[1]);
+                if ($release !== null) return $release;
+            }
+        }
+        try {
+            $row = $this->connectPdo()->query('SELECT trip_id FROM trips LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+            return self::tripRelease($row['trip_id'] ?? null);
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Avvia un riallineamento quando i trip_id del feed realtime appartengono
+     * a una release diversa dal GTFS statico: in quella condizione ogni match
+     * per suffisso attribuisce al mezzo linea e destinazione di un'altra corsa.
+     */
+    public function maybeAutoRealign(string $service, array $feedTripIds): array
+    {
+        if (!($this->getConfig()['auto_realign'] ?? true)) {
+            return ['started' => false, 'reason' => 'disabled'];
+        }
+        $counts = [];
+        foreach ($feedTripIds as $id) {
+            $release = self::tripRelease($id);
+            if ($release !== null) $counts[$release] = ($counts[$release] ?? 0) + 1;
+        }
+        if (!$counts) return ['started' => false, 'reason' => 'no-trip-ids'];
+        arsort($counts);
+        $feedRelease = (string) array_key_first($counts);
+        $staticRelease = $this->staticRelease($service);
+        if ($staticRelease === null || $staticRelease === $feedRelease) {
+            return ['started' => false, 'reason' => 'aligned'];
+        }
+        if (!$this->claimAutoTrigger()) {
+            return ['started' => false, 'reason' => 'cooldown'];
+        }
+        try {
+            require_once BASE_PATH . '/app/services/Logger.php';
+            Logger::log('GTFS', "Disallineamento GTFS ($service): feed release $feedRelease, statico $staticRelease - avvio riallineamento", __FILE__, __LINE__, null, [
+                'service' => $service,
+                'feed_release' => $feedRelease,
+                'static_release' => $staticRelease,
+            ]);
+        } catch (Throwable $e) {
+            // Il log e' accessorio: non deve bloccare il riallineamento.
+        }
+        $started = $this->start('auto-realign-' . $service);
+        return [
+            'started' => (bool) ($started['started'] ?? false),
+            'reason' => $started['message'] ?? null,
+            'feed_release' => $feedRelease,
+            'static_release' => $staticRelease,
+        ];
+    }
+
+    /** Cooldown condiviso tra tutti gli avvii automatici. */
+    private function claimAutoTrigger(): bool
+    {
+        if ($this->isRunning()) return false;
+        $file = $this->runtimeDir . '/auto-trigger.json';
+        $info = $this->readJson($file);
+        if (time() - (int) ($info['ts'] ?? 0) < self::AUTO_TRIGGER_COOLDOWN) return false;
+        $this->writeJson($file, ['ts' => time(), 'at' => date(DATE_ATOM)]);
+        return true;
+    }
+
+    private function startAutoUpdate(string $trigger): bool
+    {
+        if (!$this->claimAutoTrigger()) return false;
+        $started = $this->start($trigger);
+        if (!($started['started'] ?? false)) return false;
+        // La settimana risulta gia' servita: la rete di sicurezza settimanale
+        // non deve rilanciare un aggiornamento fatto sul cambio versione.
+        $config = $this->getConfig();
+        $config['last_scheduled_week'] = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('o-W');
+        $this->writeJson($this->configFile, $config);
+        return true;
     }
 
     private function selectFeed(): array

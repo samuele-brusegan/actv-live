@@ -34,8 +34,10 @@
                 <div>
                     <h2>Pianificazione settimanale</h2>
                     <div class="gtfs-muted">
-                        Il salvataggio installa o aggiorna automaticamente il cron settimanale.
-                        <strong>Attenzione:</strong> giorno e ora sono espressi in UTC+00.
+                        Il salvataggio installa o aggiorna automaticamente il cron: il tick
+                        verifica di frequente se il feed pubblicato è cambiato e avvia
+                        l'aggiornamento al cambio versione; giorno e ora (UTC+00) restano
+                        come rete di sicurezza settimanale.
                     </div>
                 </div>
                 <label class="gtfs-switch">
@@ -60,6 +62,13 @@
                     <input type="time" id="schedule-time" value="03:00:00" step="1">
                 </label>
                 <button type="button" class="gtfs-button" id="save-schedule">Salva pianificazione</button>
+            </div>
+            <div class="gtfs-form-row">
+                <label class="gtfs-switch">
+                    <input type="checkbox" id="realign-enabled">
+                    <span></span>
+                    Riallineamento automatico se il feed realtime è su un'altra release GTFS
+                </label>
             </div>
         </section>
 

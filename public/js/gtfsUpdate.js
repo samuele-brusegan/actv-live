@@ -86,6 +86,7 @@
             $('schedule-enabled').checked = !!config.enabled;
             $('schedule-weekday').value = String(config.weekday);
             $('schedule-time').value = config.time;
+            $('realign-enabled').checked = config.auto_realign !== false;
             initialized = true;
         }
 
@@ -100,7 +101,9 @@
             [actvT('js.gu.lastRun','Ultimo avvio'), state.started_at ? new Date(state.started_at).toLocaleString('it-IT') : '--'],
             [actvT('js.gu.cacheUpd','Cache aggiornata'), cacheUpdatedAt ? new Date(cacheUpdatedAt).toLocaleString('it-IT') : '--'],
             [actvT('js.gu.cacheNav','Cache navigazione'), navCacheUpdatedAt ? new Date(navCacheUpdatedAt).toLocaleString('it-IT') : '--'],
-            [actvT('js.gu.stopsTrips','Fermate / Corse'), `${database.stops ?? '--'} / ${database.trips ?? '--'}`]
+            [actvT('js.gu.stopsTrips','Fermate / Corse'), `${database.stops ?? '--'} / ${database.trips ?? '--'}`],
+            ['Release GTFS auto/nav', `${overview.releases?.automobilistico ?? '--'} / ${overview.releases?.navigation ?? '--'}`],
+            ['Cambio feed atteso', overview.releases?.expected_next_change ? new Date(overview.releases.expected_next_change).toLocaleString('it-IT') : 'Non periodico']
         ].map(([title, value]) =>
             `<div class="stat-card"><div class="stat-title">${esc(title)}</div>` +
             `<div class="gtfs-stat-value">${esc(value)}</div></div>`
@@ -158,7 +161,8 @@
                     csrf,
                     enabled: $('schedule-enabled').checked,
                     weekday: Number($('schedule-weekday').value),
-                    time: $('schedule-time').value
+                    time: $('schedule-time').value,
+                    auto_realign: $('realign-enabled').checked
                 })
             });
             showMessage(message, false);
@@ -172,6 +176,12 @@
         saveSchedule($('schedule-enabled').checked
             ? actvT('js.gu.autoOn','Aggiornamento automatico attivato.')
             : actvT('js.gu.autoOff','Aggiornamento automatico disattivato.'));
+    });
+
+    $('realign-enabled').addEventListener('change', () => {
+        saveSchedule($('realign-enabled').checked
+            ? 'Riallineamento automatico attivato.'
+            : 'Riallineamento automatico disattivato.');
     });
 
     $('save-schedule').addEventListener('click', () => {

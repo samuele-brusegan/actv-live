@@ -8,10 +8,12 @@ if (isset($_GET["return"]) || isset($_GET["rtable"])) {
         $dataUnpacked = dbquery($db, $tripId);
 
         // I feed real-time possono usare prefissi diversi dal GTFS statico
-        // (es. AUT_LL_793_* invece di AUT_ACTV_794_*). Il suffisso numerico
-        // identifica comunque la corsa: riprova con match sul suffisso.
-        if (count($dataUnpacked) == 0 && preg_match('/_(\d+)$/', $tripId, $m)) {
-            $dataUnpacked = dbquery($db, '%_' . $m[1], true);
+        // (es. AUT_LL_793_* invece di AUT_ACTV_794_*). La chiave sicura e'
+        // release+sequenza ancorata in coda: il solo numero finale viene
+        // riassegnato a corse diverse a ogni release e, con LIKE '%_N',
+        // matcherebbe anche id che finiscono per N (es. _46533) -> corsa a caso.
+        if (count($dataUnpacked) == 0 && preg_match('/_(\d+_\d+)$/', $tripId, $m)) {
+            $dataUnpacked = dbquery($db, '_' . $m[1], true);
         }
 
         if (count($dataUnpacked) == 0) {
@@ -62,12 +64,13 @@ function dbquery(DatabaseConnector $db, $tripId, $bySuffix = false)
 {
     $query = queryBuilder();
     if ($bySuffix) {
-        $query = str_replace('WHERE t.trip_id = ?', 'WHERE t.trip_id LIKE ?', $query);
+        // Suffisso esatto "_release_seq": niente wildcard, il numero finale da
+        // solo non identifica la corsa.
+        $query = str_replace('WHERE t.trip_id = ?', 'WHERE RIGHT(t.trip_id, CHAR_LENGTH(?)) = ?', $query);
+        return $db->query($query, [$tripId, $tripId]);
     }
 
-    $dataUnpacked = $db->query($query, [$tripId]);
-
-    return $dataUnpacked;
+    return $db->query($query, [$tripId]);
 }
 
 ?>
