@@ -908,7 +908,20 @@ class GtfsUpdateManager
     {
         $json = @file_get_contents('https://oraritemporeale.actv.it/aut/backend/page/stops');
         $items = $json ? json_decode($json, true) : null;
-        if (!is_array($items)) throw new RuntimeException('Feed fermate ACTV non disponibile.');
+        if (!is_array($items)) {
+            // Il feed fermate e' dietro WAF (Incapsula): il download fallisce
+            // sempre, quindi si riusa la mappatura stop_id -> data_url gia'
+            // presente nella tabella live invece di abortire l'intero import.
+            $copied = (int) $pdo->exec(
+                "UPDATE `$stopsTable` s JOIN `stops` old ON old.stop_id = s.stop_id
+                 SET s.data_url = old.data_url
+                 WHERE old.data_url IS NOT NULL AND old.data_url <> ''"
+            );
+            if ($copied === 0) {
+                throw new RuntimeException('Feed fermate ACTV non disponibile e nessun data_url esistente da riusare.');
+            }
+            return $copied;
+        }
         $stmt = $pdo->prepare("UPDATE `$stopsTable` SET data_url = ? WHERE stop_id = ?");
         $updated = 0;
         foreach ($items as $item) {
