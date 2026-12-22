@@ -592,6 +592,7 @@ class GtfsUpdateManager
     private function feedVersionChanged(): bool
     {
         $config = $this->getConfig();
+        if (empty($config['enabled'])) return false;
         $expected = self::expectedNextChange((array) ($config['change_times'] ?? []));
         if ($expected !== null && time() < $expected - self::CHANGE_CHECK_LEAD) return false;
         try {
