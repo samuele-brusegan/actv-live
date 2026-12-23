@@ -157,8 +157,8 @@ test('non salta sul ramo parallelo quando il percorso ripassa sulla stessa strad
 test('rimuove una breve deviazione che torna sullo stesso tratto preservando il resto', () => {
     const route = [[45,12], [45.0002,12], [45.0002,12.00025], [45.0002,12.00001], [45.0004,12]];
     const cleaned = cleanRoute(route);
-    expect(cleaned).toHaveLength(4);
-    expect(cleaned[2].lng).toBeCloseTo(12.00001);
+    expect(cleaned).toHaveLength(3);
+    expect(cleaned.at(-1)).toEqual({ lat: 45.0004, lng: 12 });
     expect(cleanRoute([[45,12], [45.001,12], [45.001,12.0003], [45,12.0003]])).toHaveLength(4);
 });
 

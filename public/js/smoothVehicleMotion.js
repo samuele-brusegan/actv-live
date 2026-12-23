@@ -17,7 +17,8 @@
         const scale = Math.cos(points[0].lat * Math.PI / 180);
         const distance = (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lng - b.lng) * 111000 * scale);
         const result = [];
-        for (const point of points) {
+        const origin = [];
+        points.forEach((point, idx) => {
             let length = 0;
             let removeFrom = -1;
             for (let i = result.length - 1; i >= 0; i--) {
@@ -28,9 +29,19 @@
                     removeFrom = i + 1;
                 }
             }
-            if (removeFrom !== -1) result.splice(removeFrom);
-            result.push(point);
-        }
+            // Il taglio e' un artefatto solo se rimuove un unico tratto
+            // consecutivo del percorso originale: se invece tagliasse un mix di
+            // punti dell'andata e del ritorno (strada percorsa nei due sensi,
+            // es. il cappio della stazione di Maerne) e' una vera deviazione.
+            if (removeFrom !== -1 && origin[result.length - 1] - origin[removeFrom] === result.length - 1 - removeFrom) {
+                result.splice(removeFrom);
+                origin.splice(removeFrom);
+            }
+            if (!result.length || distance(result[result.length - 1], point) > 2) {
+                result.push(point);
+                origin.push(idx);
+            }
+        });
         return result;
     }
 
