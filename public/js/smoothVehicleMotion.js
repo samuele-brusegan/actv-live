@@ -37,6 +37,9 @@
     // Metri di arretramento tollerati quando il nuovo rilevamento GPS
     // e' leggermente indietro rispetto all'ultima posizione sul tracciato.
     const BACKTRACK_TOLERANCE = 150;
+    // Oltre questa distanza in linea d'aria tra due rilevamenti il marker
+    // salta: una scivolata cosi' lunga sembrerebbe un teletrasporto.
+    const MAX_DIRECT_MOTION_M = 1500;
 
     function routePoints(from, to, geometry, strict, minArc = -Infinity) {
         const points = (Array.isArray(geometry) ? geometry : []).map(normalizeLatLng).filter(Boolean);
@@ -48,7 +51,7 @@
         const arc = [0];
         for (let i = 1; i < points.length; i++) arc.push(arc[i - 1] + distance(points[i - 1], points[i]));
         const maxOffset = strict ? 35 : 100;
-        function project(p, floor, hintArc = null) {
+        function project(p, floor, hintArc = null, ceiling = Infinity) {
             const candidates = [];
             let best = null;
             for (let i = 0; i < points.length - 1; i++) {
@@ -57,7 +60,7 @@
                 const t = Math.max(0, Math.min(1, ((p.lng - a.lng) * scale * dx + (p.lat - a.lat) * dy) / (dx * dx + dy * dy || 1)));
                 const point = { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t };
                 const position = arc[i] + distance(a, point);
-                if (position < floor) continue;
+                if (position < floor || position > ceiling) continue;
                 const candidate = { i, t, point, d: distance(p, point), arc: position };
                 if (!best || candidate.d < best.d) best = candidate;
                 candidates.push(candidate);
@@ -75,10 +78,18 @@
             return closest || best;
         }
         const hintArc = Number.isFinite(minArc) ? minArc + BACKTRACK_TOLERANCE : null;
-        const a = project(from, minArc, hintArc) || project(from, -Infinity, hintArc);
+        let a = project(from, minArc, hintArc) || project(from, -Infinity, hintArc);
         const b = project(to, -Infinity, hintArc);
         if (!a || !b) return null;
-        if (a.d > maxOffset || b.d > maxOffset || b.arc < a.arc) return null;
+        if (a.d > maxOffset || b.d > maxOffset) return null;
+        if (b.arc < a.arc) {
+            // 'a' ha agganciato un ramo del tracciato oltre il nuovo
+            // rilevamento (stessa strada percorsa in due sensi): riprova
+            // limitando la partenza ai rami che non superano il traguardo.
+            const earlier = project(from, minArc, null, b.arc + 1) || project(from, -Infinity, null, b.arc + 1);
+            if (!earlier || earlier.d > maxOffset) return null;
+            a = earlier;
+        }
         const route = [a.point, ...points.slice(a.i + 1, b.i + 1), b.point];
         const length = route.slice(1).reduce((sum, p, i) => sum + distance(route[i], p), 0);
         if (length > Math.max(500, distance(from, to) * 5)) return null;
@@ -189,10 +200,16 @@
                 ? hint.arc - BACKTRACK_TOLERANCE
                 : -Infinity;
             const track = routePoints(current, target, moveOptions.geometry, moveOptions.requireGeometry, minArc);
-            if (!track && moveOptions.requireGeometry) {
+            if (!track) {
                 progressArcs.delete(marker);
-                finish(marker, target, onFrame);
-                return 0;
+                // Tracciato assente o incompatibile: il marker scivola in
+                // linea retta invece di scattare, tranne salti irrealistici.
+                const sc = Math.cos((current.lat + target.lat) * Math.PI / 360);
+                const gap = Math.hypot((current.lat - target.lat) * 111000, (current.lng - target.lng) * 111000 * sc);
+                if (moveOptions.requireGeometry && gap > MAX_DIRECT_MOTION_M) {
+                    finish(marker, target, onFrame);
+                    return 0;
+                }
             }
             const route = track?.route || [current, target];
             const scale = Math.cos(current.lat * Math.PI / 180);

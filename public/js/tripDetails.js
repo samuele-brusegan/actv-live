@@ -1830,7 +1830,7 @@ async function refreshTripVehicle() {
             if (!tripMapVehicleMarker) {
                 tripMapVehicleMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(tripMap).bindPopup(popup);
             } else {
-                if (sameVehicle) tripVehicleMotion.move(tripMapVehicleMarker, [lat, lng], { deadline: motionDeadline, geometry: guessed || !tripMapShape?.shape?.length ? null : tripMapGeometry, requireGeometry: state.service !== 'navigation', onFrame: () => updateOpenTripPopup(tripMapVehicleMarker) });
+                if (sameVehicle) tripVehicleMotion.move(tripMapVehicleMarker, [lat, lng], { deadline: tripMotionDeadline(), geometry: guessed || !tripMapShape?.shape?.length ? null : tripMapGeometry, requireGeometry: state.service !== 'navigation', onFrame: () => updateOpenTripPopup(tripMapVehicleMarker) });
                 else {
                     tripVehicleMotion.cancel(tripMapVehicleMarker);
                     tripMapVehicleMarker.setLatLng([lat, lng]);

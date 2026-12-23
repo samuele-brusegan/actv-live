@@ -94,15 +94,45 @@ test('segue le curve della geometria invece di tagliare attraverso gli isolati',
 });
 
 test.each([undefined, [[45, 13], [45.001, 13]], [[45.001, 12.001], [45, 12]]])(
-    'aggiorna il GPS senza inventare una traiettoria con geometria assente o incompatibile (%j)',
+    'scivola in linea retta invece di scattare con geometria assente o incompatibile (%j)',
     geometry => {
         const h = createHarness();
-        h.controller.move(h.marker, [45.001, 12.001], { geometry, requireGeometry: true });
+        h.controller.move(h.marker, [45.001, 12.001], { duration: 1000, geometry, requireGeometry: true });
         h.step(500);
-        expect(h.positions).toEqual([[45.001, 12.001]]);
+        expect(h.marker.point[0]).toBeCloseTo(45.0005);
+        expect(h.marker.point[1]).toBeCloseTo(12.0005);
+        h.step(1000);
+        expect(h.marker.point).toEqual([45.001, 12.001]);
         expect(h.controller.isAnimating(h.marker)).toBe(false);
     }
 );
+
+test('scatta subito quando il nuovo rilevamento e\' lontanissimo dalla posizione attuale', () => {
+    const h = createHarness();
+    h.controller.move(h.marker, [45.2, 12.2], {
+        duration: 1000,
+        requireGeometry: true,
+        geometry: [[45, 12], [45.001, 12], [45.001, 12.001]]
+    });
+    h.step(1);
+    expect(h.marker.point).toEqual([45.2, 12.2]);
+    expect(h.controller.isAnimating(h.marker)).toBe(false);
+});
+
+test('riproietta la partenza quando il traguardo resta su un ramo precedente del tracciato', () => {
+    // Andata a lng=12, ritorno a lng=12.0003 (~24m piu' a est): la posizione
+    // corrente e' piu' vicina al ramo di ritorno, ma il rilevamento e' sull'andata.
+    const geometry = [
+        [45, 12], [45.002, 12],
+        [45.002, 12.0003], [45, 12.0003]
+    ];
+    const h = createHarness();
+    h.marker.setLatLng([45.001, 12.00025]);
+    h.controller.move(h.marker, [45.0015, 12], { duration: 1000, geometry, requireGeometry: true });
+    h.step(1000);
+    expect(h.marker.point).toEqual([45.0015, 12]);
+    expect(h.controller.isAnimating(h.marker)).toBe(false);
+});
 
 test('non salta sul ramo parallelo quando il percorso ripassa sulla stessa strada', () => {
     // Andata a lng=12, ritorno a lng=12.0003 (~23m piu' a est): stessa strada.
