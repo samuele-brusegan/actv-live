@@ -107,6 +107,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelector('.trip-map-stops-header')?.addEventListener('click', () => {
         document.querySelector('.trip-map-stops')?.classList.toggle('collapsed');
     });
+    // Il pulsante di chiusura della mappa porta a /trip-details: se ci siamo
+    // arrivati da li', torna indietro nello storico invece di impilare una
+    // seconda copia della pagina (altrimenti il back di trip-details rimanda
+    // alla mappa e le due pagine si rimbalzano a vicenda).
+    document.querySelector('.trip-map-close')?.addEventListener('click', event => {
+        let fromDetails = false;
+        try {
+            const ref = new URL(document.referrer);
+            fromDetails = ref.origin === location.origin && ref.pathname === '/trip-details';
+        } catch (e) { /* nessun referrer */ }
+        event.preventDefault();
+        if (fromDetails && history.length > 1) history.back();
+        else location.replace(event.currentTarget.getAttribute('href'));
+    });
 });
 
 /** Inizializzazione della pagina */
@@ -1534,7 +1548,7 @@ function updateNearbyVehicleMarkers(nearby, showAll = false, motionDeadline = nu
         const headsign = String(vehicle.trip_headsign || vehicle.route_long_name || '').replace(/\\/g, '').trim();
         const distanceLabel = vehicle.nearby_distance_m != null ? formatDistanceMeters(Number(vehicle.nearby_distance_m)) : '';
         const color = normalizeMapColor(vehicle.route_color) || '#5f6b7a';
-        const badgeContent = showAll && lineName
+        const badgeContent = lineName
             ? `<span class="trip-map-nearby-line">${escapeMapHtml(lineName)}</span>`
             : vehicleMarkerIcon();
         const icon = L.divIcon({
