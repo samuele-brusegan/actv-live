@@ -43,10 +43,7 @@ function initStopTools() {
     };
     filterStops();
 }
-let addressResults = [];
-let debounceTimer;
-let addressAbortController = null;
-const geocodeCache = new Map();
+
 
 /**
  * Caricamento e Dati
@@ -175,7 +172,7 @@ async function fetchExternalStops() {
  */
 
 function renderFavorites() {
-    const favorites = readStoredArray('favorite_stops').filter(s => s?.name && (!browsingStops || s.type !== 'address'));
+    const favorites = readStoredArray('favorite_stops').filter(s => s?.name && s.type !== 'address');
     const container = document.getElementById('favorites-list');
     if (!container) return;
 
@@ -185,7 +182,7 @@ function renderFavorites() {
 }
 
 function renderRecent() {
-    const recent = readStoredArray('recent_stops').filter(s => s && (!browsingStops || s.type !== 'address'));
+    const recent = readStoredArray('recent_stops').filter(s => s?.name && s.type !== 'address');
     const container = document.getElementById('recent-list');
     if (!container) return;
 
@@ -360,8 +357,7 @@ function filterStops() {
 
     const zone = document.getElementById('stop-zone').value;
     if (zone || nearby) {
-        clearTimeout(debounceTimer);
-        addressAbortController?.abort();
+
         favoritesSection.style.display = recentSection.style.display = 'none';
         allStopsSection.style.display = 'block';
         let stops = query ? computeLocalResults(query).filteredLocalStops : allStops;
@@ -389,18 +385,7 @@ function filterStops() {
 
     const { filteredLocalStops, suggestions } = computeLocalResults(query);
 
-    // Rendering immediato (gli indirizzi arrivano in modo asincrono)
-    renderAllResults(filteredLocalStops, addressResults, suggestions);
-
-    // 3. Ricerca indirizzi via proxy interno (debounce + abort delle
-    // richieste obsolete + cache di sessione)
-    if (!browsingStops && query.length > 2) {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => fetchAddresses(query), 400);
-    } else {
-        addressResults = [];
-        renderAllResults(filteredLocalStops, [], suggestions);
-    }
+    renderAllResults(filteredLocalStops, suggestions);
 }
 
 /** Calcola le fermate filtrate e i suggerimenti da preferiti/recenti */
@@ -411,10 +396,10 @@ function computeLocalResults(query) {
         .sort((a, b) => a.score - b.score)
         .map(item => item.stop);
 
-    const favorites = readStoredArray('favorite_stops').filter(s => s?.name && (!browsingStops || s.type !== 'address'));
+    const favorites = readStoredArray('favorite_stops').filter(s => s?.name && s.type !== 'address');
     const recent = readStoredArray('recent_stops');
 
-    const combined = [...favorites, ...recent].filter(s => !browsingStops || s?.type !== 'address');
+    const combined = [...favorites, ...recent].filter(s => s?.name && s.type !== 'address');
     const seenKeys = new Set();
     const suggestions = combined.filter(item => {
         if (!item || stopSearchScore(item.name, query) === Infinity) return false;
@@ -427,72 +412,10 @@ function computeLocalResults(query) {
     return { filteredLocalStops, suggestions };
 }
 
-/** Ri-renderizza i risultati con la query corrente (senza ripartire la debounce) */
-function rerenderWithCurrentQuery() {
-    const input = document.getElementById('search-input');
-    const query = input ? input.value.toLowerCase().trim() : '';
-    if (!query || nearby || document.getElementById('stop-zone').value) return;
-    const { filteredLocalStops, suggestions } = computeLocalResults(query);
-    renderAllResults(filteredLocalStops, addressResults, suggestions);
-}
 
-/** Cerca indirizzi tramite il proxy /api/geocode (Nominatim server-side) */
-async function fetchAddresses(query) {
-    const q = String(query || '').trim();
-    if (q.length < 3) {
-        addressResults = [];
-        return;
-    }
-
-    const cacheKey = q.toLowerCase();
-    if (geocodeCache.has(cacheKey)) {
-        addressResults = geocodeCache.get(cacheKey);
-        rerenderWithCurrentQuery();
-        return;
-    }
-
-    if (addressAbortController) addressAbortController.abort();
-    const controller = new AbortController();
-    addressAbortController = controller;
-
-    try {
-        const response = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`, {
-            cache: 'no-store',
-            signal: controller.signal
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        const list = Array.isArray(data) ? data : [];
-
-        // Se l'utente ha continuato a scrivere, scarta il risultato stale:
-        // la debounce piu' recente farza la sua richiesta.
-        const currentQuery = document.getElementById('search-input')?.value?.trim().toLowerCase();
-        if (currentQuery !== cacheKey) return;
-
-        addressResults = list
-            .filter(item => item && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
-            .map(item => ({
-                type: 'address',
-                id: item.id || `addr_${item.place_id || Math.random()}`,
-                name: item.parsedName || item.name,
-                parsedName: item.parsedName || item.name,
-                fullName: item.fullName || item.display_name || item.name,
-                locality: item.locality || null,
-                lat: Number(item.lat),
-                lng: Number(item.lon ?? item.lng),
-                ids: []
-            }));
-
-        geocodeCache.set(cacheKey, addressResults);
-        rerenderWithCurrentQuery();
-    } catch (e) {
-        if (e?.name === 'AbortError') return;
-        console.error('Ricerca indirizzi fallita:', e);
-    }
-}
 
 /** Visualizza tutti i risultati raggruppati per categoria */
-function renderAllResults(stops, addresses = [], suggestions = []) {
+function renderAllResults(stops, suggestions = []) {
     const listEl = document.getElementById('all-stops-list');
     if (!listEl) return;
 
@@ -503,18 +426,15 @@ function renderAllResults(stops, addresses = [], suggestions = []) {
         html += suggestions.map(item => createStopCardHTML(item, false)).join('');
     }
 
-    if (addresses.length > 0) {
-        html += '<div class="subsection-title">INDIRIZZI</div>';
-        html += addresses.map(addr => createStopCardHTML(addr, false)).join('');
-    }
+
 
     if (stops.length > 0) {
-        if (suggestions.length || addresses.length) html += `<div class="subsection-title">${actvT('js.sel.stops','FERMATE')}</div>`;
+        if (suggestions.length) html += `<div class="subsection-title">${actvT('js.sel.stops','FERMATE')}</div>`;
         const visibleStops = stops.slice(0, 50);
         html += visibleStops.map(stop => createStopCardHTML(stop, false)).join('');
     }
 
-    if (stops.length === 0 && addresses.length === 0 && suggestions.length === 0) {
+    if (stops.length === 0 && suggestions.length === 0) {
         html = `<div class="no-results">${actvT('js.sel.noRes','Nessun risultato trovato')}</div>`;
     }
 

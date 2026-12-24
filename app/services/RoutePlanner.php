@@ -14,10 +14,11 @@ class RoutePlanner {
     
     public function __construct(string $service = 'automobilistico', ?string $cacheDir = null) {
         $this->service = $service === 'navigation' ? 'navigation' : 'automobilistico';
-        $this->cacheDir = $cacheDir ?? BASE_PATH . '/data/gtfs/cache/' . $this->service;
+        $root = defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data';
+        $this->cacheDir = $cacheDir ?? $root . '/gtfs/cache/' . $this->service;
         // Compatibilita con la cache storica automobilistica.
         if ($cacheDir === null && $this->service === 'automobilistico' && !is_file($this->cacheDir . '/routes.json')) {
-            $this->cacheDir = BASE_PATH . '/data/gtfs/cache';
+            $this->cacheDir = $root . '/gtfs/cache';
         }
         $this->routesDir = $this->cacheDir . '/routes';
         
@@ -1038,10 +1039,10 @@ class RoutePlanner {
 
         // Greedy: fermate diverse ma omonime e vicine (<500 m) sono le
         // banchine della stessa stazione — ne tengo solo la più vicina.
-        // La più vicina in assoluto è sempre inclusa, anche oltre il raggio.
+        // Do not turn a distant geocoder match into a multi-hour access walk.
         $result = [];
-        foreach ($all as $i => $stop) {
-            if ($i > 0 && $stop['distance'] > $maxDistance) break;
+        foreach ($all as $stop) {
+            if ($stop['distance'] > $maxDistance) break;
             if (count($result) >= $limit) break;
             $nameKey = $stop['service'] . '|' . $this->normalizeStopName($stop['name']);
             $duplicate = false;

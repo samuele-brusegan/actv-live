@@ -4,6 +4,14 @@ if (!defined('BASE_PATH')) define('BASE_PATH', realpath(__DIR__ . '/../../../'))
 
 require_once BASE_PATH . '/app/services/GtfsUpdateManager.php';
 
+test('publication keeps the current feed until the replacement covers today', function () {
+    $fixture = BASE_PATH . '/tests/fixtures/gtfs/navigation';
+    GtfsUpdateManager::checkCalendar($fixture, '20260101');
+    GtfsUpdateManager::checkCalendar($fixture, '20261231');
+    expect(fn() => GtfsUpdateManager::checkCalendar($fixture, '20251231'))->toThrow(RuntimeException::class);
+    expect(fn() => GtfsUpdateManager::checkCalendar($fixture, '20270101'))->toThrow(RuntimeException::class);
+});
+
 test('tripRelease estrae la release da trip_id automobilistici e navigazione', function () {
     expect(GtfsUpdateManager::tripRelease('AUT_ACTV_801_8140'))->toBe('801')
         ->and(GtfsUpdateManager::tripRelease('AUT_LL_794_46533'))->toBe('794')

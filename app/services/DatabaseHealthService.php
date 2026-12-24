@@ -7,6 +7,38 @@ class DatabaseHealthService
         'calendar_dates', 'shapes', 'shapes_refined', 'logs',
     ];
 
+    /** The planner reads files, even when two installations share MySQL. */
+    public static function plannerWarnings(string $root, array $databaseServices, string $today): array
+    {
+        $warnings = [];
+        sort($databaseServices, SORT_STRING);
+        foreach (['bus' => $root, 'navigazione' => $root . '/navigation'] as $mode => $dir) {
+            $file = @fopen($dir . '/calendar.txt', 'rb');
+            if (!$file) {
+                $warnings[] = "Calendario $mode assente o illeggibile.";
+                continue;
+            }
+            $columns = array_flip(fgetcsv($file, 0, ',', '"', '') ?: []);
+            $services = [];
+            $covered = false;
+            while (($row = fgetcsv($file, 0, ',', '"', '')) !== false) {
+                $id = $row[$columns['service_id'] ?? -1] ?? '';
+                if ($id === '') continue;
+                $services[] = $id;
+                $start = $row[$columns['start_date'] ?? -1] ?? '';
+                $end = $row[$columns['end_date'] ?? -1] ?? '';
+                if ($start && $start <= $today && $today <= $end) $covered = true;
+            }
+            fclose($file);
+            if (!$covered) $warnings[] = "Il calendario $mode non copre la data odierna.";
+            sort($services, SORT_STRING);
+            if ($mode === 'bus' && $services !== $databaseServices) {
+                $warnings[] = 'Il calendario bus del planner differisce da MySQL. Verifica quale installazione esegue il cron GTFS.';
+            }
+        }
+        return $warnings;
+    }
+
     public function inspect(): array
     {
         $startedAt = microtime(true);
@@ -65,6 +97,15 @@ class DatabaseHealthService
             $messages = [];
             if ($missingTables) {
                 $messages[] = 'Mancano tabelle richieste: ' . implode(', ', $missingTables) . '.';
+            }
+            if (isset($tableNames['calendar'])) {
+                $services = $pdo->query('SELECT service_id FROM calendar')->fetchAll(PDO::FETCH_COLUMN);
+                $today = (new DateTimeImmutable('today', new DateTimeZone('Europe/Rome')))->format('Ymd');
+                $warnings = self::plannerWarnings((defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data') . '/gtfs', $services, $today);
+                if ($warnings) {
+                    $status = 'warning';
+                    $messages = array_merge($messages, $warnings);
+                }
             }
             if ($staging) {
                 $ages = array_filter(array_column($staging, 'age_seconds'), fn($age): bool => $age !== null);

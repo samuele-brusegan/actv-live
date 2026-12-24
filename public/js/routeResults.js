@@ -36,7 +36,7 @@ let returnRoutes = [];
 let currentDirection = 'andata'; // 'andata' | 'ritorno'
 let activeDestName = '';
 let realtimeVehiclesByTrip = new Map();
-const ROUTE_RESULTS_CACHE_KEY = 'actv_route_results_cache_v5';
+const ROUTE_RESULTS_CACHE_KEY = 'actv_route_results_cache_v6';
 const ROUTE_RESULTS_CACHE_TTL = 5 * 60 * 1000;
 
 /**
@@ -448,10 +448,6 @@ function getBadgeStyle(leg) {
     return styles.length ? ` style="${styles.join(';')}"` : '';
 }
 
-function timeToMinutes(value) {
-    const parts = String(value || '').split(':').map(Number);
-    return Number.isFinite(parts[0]) && Number.isFinite(parts[1]) ? parts[0] * 60 + parts[1] : 0;
-}
 
 function formatDuration(minutes) {
     minutes = Math.max(0, Math.round(minutes || 0));
@@ -465,30 +461,13 @@ function formatDuration(minutes) {
     return parts.join(' ');
 }
 
-function getTransitLegs(route) {
-    return (route.legs || []).filter(leg => leg.type !== 'walking');
-}
-
-function getRideDuration(route) {
-    const legs = getTransitLegs(route);
-    if (!legs.length) return Math.max(0, Number(route.duration) || 0);
-    const start = timeToMinutes(legs[0].departure_time);
-    let end = timeToMinutes(legs[legs.length - 1].arrival_time);
-    while (end < start) end += 1440;
-    return end - start;
-}
-
-function getWaitingDuration(route) {
-    const departure = timeToMinutes(getRouteDepartureTime(route));
-    const requested = timeToMinutes(departureTime);
-    let wait = departure - requested + (Number(route.day_offset) || 0) * 1440;
-    if (wait < 0) wait += 1440;
-    return wait;
-}
-
 function formatRouteDuration(route) {
-    return `${formatDuration(getRideDuration(route))} <span class="route-wait-time">(${formatDuration(getWaitingDuration(route))} da ora)</span>`;
+    const walk = getWalkingMinutes(route);
+    const detail = walk ? ` <span class="route-wait-time">· ${formatDuration(walk)} ${actvT('js.rr.onFoot','a piedi')}</span>` : '';
+    return formatDuration(route.duration) + detail;
 }
+
+
 
 function renderRouteResults(routes) {
     const loadingEl = document.getElementById('loading');
@@ -501,12 +480,12 @@ function renderRouteResults(routes) {
 
     listEl.innerHTML = routes.map((route, idx) => {
         const legsHtml = route.legs.map((leg, index) => renderLegHTML(leg, route, index)).join('');
-        const routeJson = JSON.stringify(route).replace(/'/g, "&#39;");
+
         const isSelected = selectedRoutes.includes(idx);
 
         return `
             <div class="route-card ${compareMode ? 'compare-mode' : ''} ${isSelected ? 'compare-selected' : ''}"
-                 onclick='${compareMode ? `toggleRouteSelection(${idx})` : `viewRouteDetails(${routeJson})`}'
+
                  data-route-index="${idx}">
                 ${compareMode ? `<div class="compare-checkbox ${isSelected ? 'checked' : ''}"><span>${isSelected ? '\u2713' : ''}</span></div>` : ''}
                 <div class="route-card-body">
@@ -518,12 +497,15 @@ function renderRouteResults(routes) {
                         ${legsHtml}
                     </div>
                     <div class="route-footer">
-                        ${compareMode ? '' : `<button class="btn-select" onclick='confirmRouteSelection(${routeJson}, event)>${actvT('js.rr.select','Seleziona')} &rarr;</button>`}
+                        ${compareMode ? '' : `<button type="button" class="btn-select">${actvT('js.rr.select','Seleziona')} &rarr;</button>`}
                     </div>
                 </div>
             </div>
         `;
     }).join('');
+    listEl.querySelectorAll('[data-route-index]').forEach((card, idx) => {
+        card.onclick = () => compareMode ? toggleRouteSelection(idx) : viewRouteDetails(routes[idx]);
+    });
 }
 
 function renderLegHTML(leg, route, index) {
@@ -539,7 +521,7 @@ function renderLegHTML(leg, route, index) {
             <div class="timeline-item">
                 <div class="timeline-marker start"></div>
                 <div class="timeline-content">
-                    <div class="stop-name">${leg.origin || 'Partenza'}</div>
+                    <div class="stop-name">${escapeComparisonHtml(leg.origin || 'Partenza')}</div>
                     <div class="stop-time">${formatShortTime(leg.departure_time)}</div>
                 </div>
             </div>`;
@@ -549,7 +531,7 @@ function renderLegHTML(leg, route, index) {
         ? `<div class="line-badge badge-walking">${getWalkingIcon()}</div>
            <div class="connector-info">Cammina per ${Math.round(leg.duration)} min${Number.isFinite(Number(leg.distance)) ? ` (${Math.round(Number(leg.distance))}m)` : ''}</div>`
         : `<div class="line-badge ${badge.class}" title="${getModeLabel(leg)}"${getBadgeStyle(leg)}>${leg.mode === 'water' ? '⛴ ' : ''}${badge.name}</div>
-           <div class="connector-info">per ${leg.stops_count} fermate${leg.status === 'cancelled' ? ' · ' + actvT('js.rr.cancelled','Corsa cancellata') : leg.status === 'delayed' ? ` · +${Math.round((leg.delay_seconds || 0) / 60)} min` : ''}${leg.realtime_vehicle ? `<span class="vehicle-live-info"><span class="vehicle-live-dot"></span>${leg.vehicle_progress?.boardingPassed ? actvT('js.stop.passed','Il mezzo ha già superato questa fermata') : `Mezzo rilevato${leg.vehicle_distance_m != null ? ` ${formatVehicleDistance(leg.vehicle_distance_m)}` : ''}${leg.vehicle_progress?.stopsToBoarding > 0 ? ` · ${leg.vehicle_progress.stopsToBoarding} fermat${leg.vehicle_progress.stopsToBoarding === 1 ? 'a' : 'e'} prima della salita` : ''}${leg.vehicle_progress?.nearestStop ? ` · vicino a ${leg.vehicle_progress.nearestStop}` : ''}`}</span>` : ''}</div>`;
+           <div class="connector-info">${formatShortTime(leg.departure_time)} · ${leg.stops_count} ${leg.stops_count === 1 ? actvT('js.rr.singleStop','fermata') : actvT('js.rr.multiStops','fermate')}${leg.status === 'cancelled' ? ' · ' + actvT('js.rr.cancelled','Corsa cancellata') : leg.status === 'delayed' ? ` · +${Math.round((leg.delay_seconds || 0) / 60)} min` : ''}${leg.realtime_vehicle ? `<span class="vehicle-live-info"><span class="vehicle-live-dot"></span>${leg.vehicle_progress?.boardingPassed ? actvT('js.stop.passed','Il mezzo ha già superato questa fermata') : `Mezzo rilevato${leg.vehicle_distance_m != null ? ` ${formatVehicleDistance(leg.vehicle_distance_m)}` : ''}${leg.vehicle_progress?.stopsToBoarding > 0 ? ` · ${leg.vehicle_progress.stopsToBoarding} fermat${leg.vehicle_progress.stopsToBoarding === 1 ? 'a' : 'e'} prima della salita` : ''}${leg.vehicle_progress?.nearestStop ? ` · vicino a ${leg.vehicle_progress.nearestStop}` : ''}`}</span>` : ''}</div>`;
 
     html += `<div class="timeline-connector">${connectorContent}</div>`;
 
@@ -564,7 +546,7 @@ function renderLegHTML(leg, route, index) {
         <div class="timeline-item">
             <div class="timeline-marker ${markerClass}"></div>
             <div class="timeline-content">
-                <div class="stop-name">${arrivalName}</div>
+                <div class="stop-name">${escapeComparisonHtml(arrivalName)}</div>
                 <div class="stop-time">${formatShortTime(leg.arrival_time)}</div>
             </div>
         </div>`;
@@ -628,6 +610,9 @@ function openCompareModal() {
     const routes = selectedRoutes.map(idx => allRoutes[idx]);
 
     body.innerHTML = renderComparisonView(routes);
+    body.querySelectorAll('.btn-select-compare').forEach((button, index) => {
+        button.onclick = event => confirmRouteSelection(routes[index], event);
+    });
     modal.classList.add('active');
     loadComparisonMap(routes);
 }
@@ -681,9 +666,9 @@ function renderComparisonView(routes) {
     html += `<div class="compare-row">
         <div class="compare-label">Durata</div>
         ${routes.map(r => {
-            const dur = Math.round(getRideDuration(r));
+            const dur = Math.round(r.duration);
             const isBest = dur === best.duration;
-            return `<div class="compare-cell ${isBest ? 'best-value' : ''}">${formatDuration(dur)} <small class="compare-wait-time">(${formatDuration(getWaitingDuration(r))} da ora)</small></div>`;
+            return `<div class="compare-cell ${isBest ? 'best-value' : ''}">${formatDuration(dur)}</div>`;
         }).join('')}
     </div>`;
 
@@ -722,8 +707,7 @@ function renderComparisonView(routes) {
     // Action buttons
     html += `<div class="compare-actions">
         ${routes.map((r, i) => {
-            const routeJson = JSON.stringify(r).replace(/'/g, "&#39;");
-            return `<button class="btn-select-compare" onclick='confirmRouteSelection(${routeJson}, event)'>
+            return `<button type="button" class="btn-select-compare">
                 Seleziona ${actvT('js.rr.route','Percorso')} ${i + 1}
             </button>`;
         }).join('')}
@@ -1036,7 +1020,7 @@ async function loadComparisonMap(routes) {
 }
 
 function findBestValues(routes) {
-    const durations = routes.map(r => Math.round(getRideDuration(r)));
+    const durations = routes.map(r => Math.round(r.duration));
     const stops = routes.map(r => r.stops_count || (r.legs || []).reduce((sum, l) => sum + (l.stops_count || 0), 0));
     const transfers = routes.map(r => getTransferCount(r));
     const walking = routes.map(r => getWalkingMinutes(r));
@@ -1061,15 +1045,11 @@ function getRouteBadges(route) {
 }
 
 function getRouteDepartureTime(route) {
-    const legs = getTransitLegs(route);
-    if (legs.length > 0) return legs[0].departure_time;
-    return route.departure_time;
+    return route.legs?.[0]?.departure_time || route.departure_time;
 }
 
 function getRouteArrivalTime(route) {
-    const legs = getTransitLegs(route);
-    if (legs.length > 0) return legs[legs.length - 1].arrival_time;
-    return route.arrival_time;
+    return route.legs?.at(-1)?.arrival_time || route.arrival_time;
 }
 
 function getTransferCount(route) {

@@ -5,7 +5,30 @@ body {
     padding: 0;
 }
 
-/* Header: shared rules in app-shell.css */
+#address-picker {
+    width: min(94vw, 480px);
+    max-height: 85dvh;
+    box-sizing: border-box;
+    padding: 20px;
+    color: var(--actv-ink);
+    background: var(--actv-surface);
+    border: 0;
+    border-radius: 20px;
+    overscroll-behavior: contain;
+}
+#address-picker::backdrop { background: rgb(9 26 44 / 48%); }
+.address-heading, .address-line { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.address-heading h2 { font-size:1.3rem; margin:0; }
+#address-form label { display:block; margin:16px 0 6px; font-size:.9rem; }
+.address-line input { flex:1; min-width:0; padding:12px 9px; font-size:16px; color:inherit; background:var(--actv-surface); border:1px solid var(--actv-border); border-radius:10px; }
+.address-line button, #pick-stop, #address-results button { min-height:46px; border:0; font:inherit; font-weight:650; cursor:pointer; }
+.address-line button { background:var(--actv-blue); color:white; padding:0 14px; border-radius:10px; }
+#address-status { margin:12px 0; font-size:.9rem; }
+#address-results button, #pick-stop { display:block; width:100%; text-align:left; background:transparent; color:inherit; border-top:1px solid var(--actv-border); padding:12px 0; }
+#address-results button:hover { background:var(--actv-surface-2); }
+#address-picker small { display:block; font-size:.8rem; font-weight:400; margin-top:4px; line-height:1.4; }
+#pick-stop { color:var(--actv-blue); }
+body:has(#address-picker[open]) { overflow:hidden; }
 
 .main-content {
     padding: 0 1.5rem 1.5rem;

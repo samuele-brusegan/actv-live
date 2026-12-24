@@ -68,6 +68,7 @@ test('findNearestStops returns sorted candidates with walking estimates', functi
     ];
     file_put_contents($cacheDir . '/stops.json', json_encode($stops));
     try {
+        expect((new RoutePlanner('automobilistico', $cacheDir))->findNearestStops(41.9, 12.5))->toBeEmpty();
         // Pressi a San Marco: devono esserci candidati bus e/o navigazione.
         $result = (new RoutePlanner('automobilistico', $cacheDir))->findNearestStops(45.4337, 12.3381, 6, 1200);
     } finally {

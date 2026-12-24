@@ -305,6 +305,72 @@ function initPullToCancel(modalId, closeFunc) {
  * Azioni Principali
  */
 
+let addressRequest;
+function choosePlace(type) {
+    const dialog = document.getElementById('address-picker');
+    const input = document.getElementById('address-query');
+    const results = document.getElementById('address-results');
+    const status = document.getElementById('address-status');
+    const reset = () => {
+        addressRequest?.abort();
+        results.replaceChildren();
+        status.textContent = '';
+    };
+    reset();
+    document.getElementById('address-title').textContent = type === 'origin'
+        ? actvT('js.rf.from', 'Da dove parti?') : actvT('js.rf.to', 'Dove vuoi arrivare?');
+    input.value = searchState[type]?.type === 'address' ? searchState[type].name : '';
+    input.oninput = reset;
+    status.textContent = actvT('js.rf.hint', 'Scrivi una via o un luogo. Bussolà trova le fermate per te.');
+    dialog.onclose = reset;
+    document.getElementById('pick-stop').onclick = () => {
+        dialog.close();
+        selectStation(type);
+    };
+    document.getElementById('address-form').onsubmit = async event => {
+        event.preventDefault();
+        reset();
+        const q = input.value.trim();
+        if (q.length < 3) {
+            status.textContent = actvT('js.rf.short', 'Scrivi almeno tre caratteri.');
+            return;
+        }
+        addressRequest = new AbortController();
+        const { signal } = addressRequest;
+        status.textContent = actvT('js.rf.loading', 'Cerco indirizzi…');
+        try {
+            const response = await fetch('/api/geocode?' + new URLSearchParams({ q }), { signal });
+            if (!response.ok) throw new Error('geocode');
+            const places = await response.json();
+            if (signal.aborted) return;
+            for (const place of places) {
+                if (!place?.name || place.lat == null || place.lon == null ||
+                    !Number.isFinite(+place.lat) || !Number.isFinite(+place.lon)) continue;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = place.name;
+                const detail = document.createElement('small');
+                detail.textContent = (place.fullName || '').replace(place.name + ', ', '');
+                button.append(detail);
+                button.onclick = () => {
+                    searchState[type] = { ...place, type: 'address', lat: +place.lat, lng: +place.lon, ids: [] };
+                    persistState();
+                    updateUI();
+                    dialog.close();
+                };
+                results.append(button);
+            }
+            status.textContent = results.childElementCount
+                ? actvT('js.rf.choose', 'Scegli un risultato')
+                : actvT('js.rf.empty', 'Nessun risultato. Prova con via e comune.');
+        } catch {
+            if (!signal.aborted) status.textContent = actvT('js.rf.error', 'Ricerca non disponibile. Riprova o scegli una fermata.');
+        }
+    };
+    dialog.showModal();
+    input.select();
+}
+
 function selectStation(type) {
     localStorage.setItem('route_selection_mode', type);
     const panel = document.getElementById('station-picker-panel');
@@ -380,7 +446,7 @@ function leaveNow() {
 
 function searchRoutes() {
     if (!searchState.origin || !searchState.destination) {
-        selectStation(searchState.origin ? 'destination' : 'origin');
+        choosePlace(searchState.origin ? 'destination' : 'origin');
         return;
     }
     if (searchState.origin.id != null && String(searchState.origin.id) === String(searchState.destination.id)) {

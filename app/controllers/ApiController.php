@@ -610,6 +610,7 @@ class ApiController {
                     $lastLeg = $route['legs'][count($route['legs']) - 1] ?? null;
                     $alightName = $lastLeg['destination'] ?? ($endCandidate['name'] ?? '');
 
+                    if ($arrivalAtDest < $arrivalAtStop) $route['day_offset']++;
                     $route['arrival_time'] = $arrivalAtDest;
                     $route['duration'] += $walkMinutes;
 
@@ -763,10 +764,16 @@ class ApiController {
         }
 
         require_once BASE_PATH . '/app/services/ResponseCache.php';
-        $results = ResponseCache::remember('geocode:' . sha1(mb_strtolower($query)), 7 * 86400, function () use ($query) {
-            return $this->fetchNominatim($query);
-        });
-        echo json_encode($results, JSON_INVALID_UTF8_SUBSTITUTE);
+        try {
+            $results = ResponseCache::remember('geocode:v2:' . sha1(mb_strtolower($query)), 7 * 86400, function () use ($query) {
+                return $this->fetchNominatim($query);
+            });
+            echo json_encode($results, JSON_INVALID_UTF8_SUBSTITUTE);
+        } catch (RuntimeException $error) {
+            header('Cache-Control: no-store');
+            http_response_code(503);
+            echo '{"error":"geocode_unavailable"}';
+        }
     }
 
     private function fetchNominatim(string $query): array {
@@ -785,12 +792,14 @@ class ApiController {
         ]);
         $context = stream_context_create(['http' => [
             'method' => 'GET', 'timeout' => 6, 'ignore_errors' => true,
-            'header' => "User-Agent: Bussola/1.0 (https://bussola.land)\r\nAccept: application/json\r\n",
+            'header' => "User-Agent: Bussola/1.0 (https://bussola.brusegan.it)\r\nAccept: application/json\r\n",
         ]]);
         $raw = @file_get_contents('https://nominatim.openstreetmap.org/search?' . $params, false, $context);
-        if ($raw === false) return [];
-        $data = json_decode($raw, true);
-        if (!is_array($data)) return [];
+        $data = $raw === false ? null : json_decode($raw, true);
+        if (!preg_match('~^HTTP/\S+ 200\b~', $http_response_header[0] ?? '') ||
+            !is_array($data) || !array_is_list($data) || !str_starts_with(ltrim($raw), '[')) {
+            throw new RuntimeException('Geocoder unavailable');
+        }
 
         $results = [];
         foreach ($data as $item) {

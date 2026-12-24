@@ -44,7 +44,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const durationEl = document.getElementById('route-duration');
 
         if (dateEl) dateEl.textContent = formatItalianDate(dateStr);
-        if (durationEl) durationEl.innerHTML = `${getClockIcon()} ${formatRouteDuration(route, context.time)}`;
+        if (durationEl) durationEl.innerHTML = `${getClockIcon()} ${formatRouteDuration(route)}`;
 
         renderRouteTimeline(route, origin, destination);
 
@@ -77,15 +77,6 @@ function formatShortTime(timeStr) {
     return timeStr ? timeStr.substring(0, 5) : '--:--';
 }
 
-function routeTransitLegs(route) {
-    return (route?.legs || []).filter(leg => leg.type !== 'walking');
-}
-
-function routeTimeMinutes(value) {
-    const parts = String(value || '').split(':').map(Number);
-    return Number.isFinite(parts[0]) && Number.isFinite(parts[1]) ? parts[0] * 60 + parts[1] : 0;
-}
-
 function routeDurationText(minutes) {
     minutes = Math.max(0, Math.round(minutes || 0));
     const days = Math.floor(minutes / 1440);
@@ -98,16 +89,11 @@ function routeDurationText(minutes) {
     return parts.join(' ');
 }
 
-function formatRouteDuration(route, time) {
-    const legs = routeTransitLegs(route);
-    if (!legs.length) return routeDurationText(route?.duration || 0);
-    const start = routeTimeMinutes(legs[0].departure_time);
-    let end = routeTimeMinutes(legs[legs.length - 1].arrival_time);
-    while (end < start) end += 1440;
-    const requested = routeTimeMinutes(time || localStorage.getItem('route_departure_time'));
-    let waiting = start - requested + (Number(route.day_offset) || 0) * 1440;
-    if (waiting < 0) waiting += 1440;
-    return `${routeDurationText(end - start)} (${routeDurationText(waiting)} da ora)`;
+function formatRouteDuration(route) {
+    const walk = (route.legs || []).reduce((minutes, leg) =>
+        minutes + (leg.type === 'walking' ? Number(leg.duration) || 0 : 0), 0);
+    return routeDurationText(route.duration) +
+        (walk ? ` · ${routeDurationText(walk)} ${actvT('js.rr.onFoot','a piedi')}` : '');
 }
 
 /** Convenzione colori linee (coerente con la pagina risultati / fermata). */
@@ -196,7 +182,7 @@ function renderLeg(leg, index, total, finalDest) {
 
     const connectorInfo = isWalking
         ? `${actvT('js.rd.walk','Cammina per')} ${Math.round(leg.duration || 0)} min${leg.distance ? ` (${leg.distance} m)` : ''}`
-        : `${actvT('linesMap.byLine','Linea')} <strong>${badge.name}</strong> &middot; ${leg.stops_count ?? '–'} ${actvT('js.stop.stopN','fermate')}`;
+        : `${formatShortTime(leg.departure_time)} · ${actvT('linesMap.byLine','Linea')} <strong>${badge.name}</strong> &middot; ${leg.stops_count ?? '–'} ${leg.stops_count === 1 ? actvT('js.rr.singleStop','fermata') : actvT('js.stop.stopN','fermate')}`;
 
     html += `
         <div class="timeline-connector">

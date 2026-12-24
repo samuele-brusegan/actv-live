@@ -67,11 +67,23 @@ describe('swapStations', () => {
 
 describe('searchRoutes', () => {
     test.each(['origin', 'destination'])('apre direttamente il selettore per %s mancante', missing => {
-        document.body.innerHTML += '<div id="station-picker-panel"><iframe id="station-picker-frame"></iframe></div>';
+        document.body.innerHTML += `
+            <dialog id="address-picker"><h2 id="address-title"></h2>
+                <form id="address-form"><input id="address-query"></form>
+                <div id="address-status"></div><div id="address-results"></div>
+                <button id="pick-stop"></button>
+            </dialog>
+            <div id="station-picker-panel"><iframe id="station-picker-frame"></iframe></div>`;
+        const dialog = document.querySelector('dialog');
+        dialog.showModal = jest.fn();
+        dialog.close = jest.fn();
         searchState.origin = { id: '100', name: 'Stop A' };
         searchState.destination = { id: '200', name: 'Stop B' };
         searchState[missing] = null;
         searchRoutes();
+        expect(dialog.showModal).toHaveBeenCalled();
+        expect(document.getElementById('station-picker-frame').src).toBe('');
+        document.getElementById('pick-stop').click();
         expect(document.getElementById('station-picker-panel').getAttribute('aria-hidden')).toBe('false');
         expect(document.getElementById('station-picker-frame').src).toContain('type=' + missing);
     });

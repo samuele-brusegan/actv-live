@@ -4,7 +4,7 @@
  * Strategia: Network-first per pagine e asset, fallback cache quando offline.
  */
 
-const CACHE_VERSION = 'v3.1-bussola';
+const CACHE_VERSION = 'v3.2-bussola';
 const STATIC_CACHE = `bussola-static-${CACHE_VERSION}`;
 const DATA_CACHE = `bussola-data-${CACHE_VERSION}`;
 const API_CACHE = `bussola-api-${CACHE_VERSION}`;

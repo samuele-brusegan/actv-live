@@ -45,19 +45,33 @@ class GTFSParser {
         $zipFile = $this->dataDir . '/google_transit.zip';
         
         echo "Downloading GTFS feed...\n";
-        $ch = curl_init($this->gtfsUrl);
-        $fp = fopen($zipFile, 'w');
-        
-        curl_setopt($ch, CURLOPT_FILE, $fp);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        
-        $success = curl_exec($ch);
-        curl_close($ch);
-        fclose($fp);
-        
-        if (!$success) {
-            throw new Exception("Failed to download GTFS feed");
+        // A proxy can return an HTML error page with HTTP 200. Never
+        // overwrite the previous archive with that response.
+        $temporary = tempnam($this->dataDir, 'download-');
+        if (!$temporary) throw new RuntimeException('Cannot stage GTFS download');
+        try {
+            for ($attempt = 0; $attempt < 3; $attempt++) {
+                if ($attempt) sleep($attempt * 2);
+                $fp = fopen($temporary, 'wb');
+                if (!$fp) throw new RuntimeException('Cannot write GTFS download');
+                $ch = curl_init($this->gtfsUrl);
+                curl_setopt_array($ch, [
+                    CURLOPT_FILE => $fp, CURLOPT_FOLLOWLOCATION => true,
+                    CURLOPT_FAILONERROR => true, CURLOPT_CONNECTTIMEOUT => 15,
+                    CURLOPT_TIMEOUT => 120, CURLOPT_USERAGENT => 'Bussola/1.0 (https://bussola.brusegan.it)',
+                ]);
+                $success = curl_exec($ch);
+                $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+                curl_close($ch);
+                fclose($fp);
+                if ($success && file_get_contents($temporary, false, null, 0, 4) === "PK\x03\x04") {
+                    if (!rename($temporary, $zipFile)) throw new RuntimeException('Cannot publish GTFS archive');
+                    break;
+                }
+                if ($attempt === 2) throw new RuntimeException("Invalid GTFS download (HTTP $status): expected ZIP");
+            }
+        } finally {
+            if (is_file($temporary)) unlink($temporary);
         }
         
         echo "Extracting GTFS files...\n";
@@ -66,7 +80,7 @@ class GTFSParser {
             if ($zip->open($zipFile) !== TRUE) {
                 throw new Exception("Failed to extract GTFS files");
             }
-            $zip->extractTo($this->dataDir);
+            if (!$zip->extractTo($this->dataDir)) throw new RuntimeException('GTFS extraction failed');
             $zip->close();
             echo "GTFS files extracted successfully\n";
         } elseif (is_executable('/usr/bin/unzip')) {

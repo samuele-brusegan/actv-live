@@ -1,3 +1,4 @@
 {
+  "water_trip_alt": {"service_id": "weekday", "route_id": "water_route"},
   "water_trip": {"service_id": "weekday", "route_id": "water_route"}
 }

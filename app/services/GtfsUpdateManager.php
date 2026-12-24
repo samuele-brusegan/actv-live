@@ -245,8 +245,9 @@ class GtfsUpdateManager
             $database['error'] = $e->getMessage();
         }
 
-        $cacheFile = BASE_PATH . '/data/gtfs/cache/stops.json';
-        $navCacheFile = BASE_PATH . '/data/gtfs/cache/navigation/stops.json';
+        $root = defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data';
+        $cacheFile = $root . '/gtfs/cache/stops.json';
+        $navCacheFile = $root . '/gtfs/cache/navigation/stops.json';
         $config = $this->getConfig();
         $expectedChange = self::expectedNextChange((array) ($config['change_times'] ?? []));
         return [
@@ -277,6 +278,9 @@ class GtfsUpdateManager
 
     public function start(string $trigger = 'manual'): array
     {
+        if (defined('PLANNER_DATA_ROOT') && PLANNER_DATA_ROOT !== BASE_PATH . '/data') {
+            return ['started' => false, 'message' => 'Aggiorna il GTFS sull’installazione che pubblica i dati condivisi.'];
+        }
         if ($this->isRunning()) {
             return ['started' => false, 'message' => 'Aggiornamento già in esecuzione.'];
         }
@@ -335,6 +339,7 @@ class GtfsUpdateManager
 
     public function run(string $trigger = 'manual'): int
     {
+        if (defined('PLANNER_DATA_ROOT') && PLANNER_DATA_ROOT !== BASE_PATH . '/data') return 2;
         $lock = fopen($this->lockFile, 'c+');
         if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
             return 2;
@@ -411,6 +416,7 @@ class GtfsUpdateManager
 
             $this->setTask($state, 'extract', 'running');
             $this->extractArchive($zipFile, $extractDir);
+            self::checkCalendar($extractDir);
             $this->setTask($state, 'extract', 'completed', 1);
 
             $this->setTask($state, 'cache', 'running');
@@ -492,16 +498,15 @@ class GtfsUpdateManager
             $this->setTask($state, 'navigation', 'running');
             try {
                 $this->setTaskDetail($state, 'navigation', 'Download e parsing feed navigazione');
-                $navParser = new GTFSParser(null, null, 'navigation');
-                $navParser->parseAll();
+                $navData = $workspace . '/navigation';
+                $navCache = $workspace . '/nav-cache';
+                $navParser = new GTFSParser($navData, $navCache, 'navigation');
+                $navParser->downloadGTFS();
+                self::checkCalendar($navData);
+                $navParser->parseExtracted();
+                $this->publishNavigation($navData, $navCache);
                 $this->advanceTask($state, 'navigation');
 
-                $this->setTaskDetail($state, 'navigation', 'Rigenerazione cache connessioni planner');
-                require_once BASE_PATH . '/app/services/ConnectionCacheBuilder.php';
-                $plannerCache = new ConnectionCacheBuilder();
-                $today = new DateTimeImmutable('today');
-                $plannerCache->ensure($today->format('Y-m-d'));
-                $plannerCache->ensure($today->modify('+1 day')->format('Y-m-d'));
                 $this->setTask($state, 'navigation', 'completed', 2);
             } catch (Throwable $navError) {
                 // Il feed navigazione è indipendente: un suo errore non deve
@@ -509,6 +514,15 @@ class GtfsUpdateManager
                 $state['stats']['navigation_error'] = $navError->getMessage();
                 $this->setTask($state, 'navigation', 'failed');
                 $this->appendDiagnostic('NAV FAIL ' . $navError->getMessage());
+            }
+
+            // Even when the water feed is unavailable, the bus feed has
+            // changed. Warm both days using the last published water data.
+            require_once BASE_PATH . '/app/services/ConnectionCacheBuilder.php';
+            $plannerCache = new ConnectionCacheBuilder();
+            $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Rome'));
+            foreach ([$today, $today->modify('+1 day')] as $date) {
+                $plannerCache->ensure($date->format('Y-m-d'));
             }
 
             $state['status'] = 'completed';
@@ -572,6 +586,7 @@ class GtfsUpdateManager
     public function tick(): array
     {
         $result = ['feed_change' => false, 'scheduled' => false, 'started' => false];
+        if (defined('PLANNER_DATA_ROOT') && PLANNER_DATA_ROOT !== BASE_PATH . '/data') return $result;
         if ($this->feedVersionChanged()) {
             $result['feed_change'] = true;
             $result['started'] = $this->startAutoUpdate('feed-change');
@@ -579,6 +594,15 @@ class GtfsUpdateManager
         if ($this->runScheduledIfDue()) {
             $result['scheduled'] = true;
             $result['started'] = true;
+        }
+        // Last-Modified can remain unchanged after a transient failure.
+        if (!$result['started'] && $this->getConfig()['enabled']) {
+            $state = $this->readJson($this->stateFile);
+            $failed = ($state['status'] ?? '') === 'failed' || isset($state['stats']['navigation_error']);
+            $finished = strtotime($state['finished_at'] ?? '') ?: 0;
+            if ($failed && $finished && time() - $finished >= 6 * 3600 && !$this->isRunning()) {
+                $result['started'] = $this->start('retry')['started'];
+            }
         }
         return $result;
     }
@@ -675,6 +699,9 @@ class GtfsUpdateManager
      */
     public function maybeAutoRealign(string $service, array $feedTripIds): array
     {
+        if (defined('PLANNER_DATA_ROOT') && PLANNER_DATA_ROOT !== BASE_PATH . '/data') {
+            return ['started' => false, 'reason' => 'shared-data'];
+        }
         if (!($this->getConfig()['auto_realign'] ?? true)) {
             return ['started' => false, 'reason' => 'disabled'];
         }
@@ -980,19 +1007,62 @@ class GtfsUpdateManager
         foreach ($failedTables as $failed) $pdo->exec("DROP TABLE `$failed`");
     }
 
+    // ACTV sometimes publishes tomorrow's timetable before today's service ends.
+    public static function checkCalendar(string $directory, ?string $today = null): void
+    {
+        $today ??= (new DateTimeImmutable('today', new DateTimeZone('Europe/Rome')))->format('Ymd');
+        $file = @fopen($directory . '/calendar.txt', 'rb');
+        if (!$file) throw new RuntimeException('Calendario GTFS mancante.');
+        try {
+            $columns = array_flip(fgetcsv($file, 0, ',', '"', '') ?: []);
+            while (($row = fgetcsv($file, 0, ',', '"', '')) !== false) {
+                $start = $row[$columns['start_date'] ?? -1] ?? '';
+                $end = $row[$columns['end_date'] ?? -1] ?? '';
+                if ($start && $start <= $today && $today <= $end) return;
+            }
+        } finally {
+            fclose($file);
+        }
+        throw new RuntimeException("Il calendario GTFS non copre $today. Mantengo il feed precedente.");
+    }
+
+    private function publishNavigation(string $data, string $cache): void
+    {
+        $root = BASE_PATH . '/data/gtfs';
+        $published = [];
+        try {
+            foreach ([$data => "$root/navigation", $cache => "$root/cache/navigation"] as $source => $target) {
+                $backup = $source . '.previous';
+                if (is_dir($target) && !rename($target, $backup)) {
+                    throw new RuntimeException('Impossibile archiviare la navigazione.');
+                }
+                $published[$source] = $target;
+                if (!rename($source, $target)) throw new RuntimeException('Pubblicazione navigazione fallita.');
+            }
+        } catch (Throwable $error) {
+            foreach (array_reverse($published, true) as $source => $target) {
+                if (is_dir($target)) rename($target, $source);
+                if (is_dir($source . '.previous')) rename($source . '.previous', $target);
+            }
+            throw $error;
+        }
+    }
+
     private function publishCache(string $newCache): void
     {
         $target = BASE_PATH . '/data/gtfs/cache';
         $parent = dirname($target);
         if (!is_dir($parent)) mkdir($parent, 0775, true);
         $backup = $target . '.backup-' . date('YmdHis');
+        // Keep the live cache readable while copying independent data.
+        // Old planner files and removed routes belong to the previous feed.
+        foreach (['navigation', 'shapes'] as $directory) {
+            $source = $target . '/' . $directory;
+            if (is_dir($source)) $this->copyMissing($source, $newCache . '/' . $directory);
+        }
         if (is_dir($target) && !rename($target, $backup)) {
             throw new RuntimeException('Impossibile archiviare la cache GTFS corrente.');
         }
-        // Merge e non sostituzione: la cache nuova contiene solo i file bus,
-        // mentre nella directory vivono anche navigation/, planner/ e shapes/
-        // che non devono essere cancellati dall'aggiornamento automobilistico.
-        if (is_dir($backup)) $this->copyMissing($backup, $newCache);
         if (!rename($newCache, $target)) {
             if (is_dir($backup)) rename($backup, $target);
             throw new RuntimeException('Impossibile pubblicare la nuova cache GTFS.');
@@ -1002,6 +1072,9 @@ class GtfsUpdateManager
 
     private function copyMissing(string $from, string $to): void
     {
+        if (!is_dir($to) && !mkdir($to, 0775, true) && !is_dir($to)) {
+            throw new RuntimeException('Impossibile preparare la cache GTFS.');
+        }
         $iterator = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($from, FilesystemIterator::SKIP_DOTS),
             RecursiveIteratorIterator::SELF_FIRST
@@ -1012,7 +1085,9 @@ class GtfsUpdateManager
             if ($item->isDir()) {
                 if (!is_dir($dest)) mkdir($dest, 0775, true);
             } elseif (!file_exists($dest)) {
-                copy($item->getPathname(), $dest);
+                if (!copy($item->getPathname(), $dest)) {
+                    throw new RuntimeException('Impossibile conservare ' . $item->getFilename());
+                }
             }
         }
     }

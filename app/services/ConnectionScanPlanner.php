@@ -14,7 +14,7 @@ class ConnectionScanPlanner {
     private array $footpaths = [];
 
     public function __construct(?string $dataRoot = null) {
-        $dataRoot = rtrim($dataRoot ?: BASE_PATH . '/data', '/');
+        $dataRoot = rtrim($dataRoot ?: (defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data'), '/');
         $this->cacheBuilder = new ConnectionCacheBuilder($dataRoot);
         $this->loadMetadata('automobilistico', 'bus', $dataRoot . '/gtfs/cache');
         $this->loadMetadata('navigation', 'water', $dataRoot . '/gtfs/cache/navigation');
@@ -39,7 +39,7 @@ class ConnectionScanPlanner {
         return $this->journeysFromScan(
             $this->runScan(
                 [['keys' => $origins, 'ready' => $requested, 'index' => null]],
-                array_fill_keys($destinations, true),
+                array_fill_keys($destinations, 0),
                 $requested,
                 $date
             ),
@@ -85,8 +85,11 @@ class ConnectionScanPlanner {
         $destMap = [];
         foreach (array_values($destinationCandidates) as $i => $candidate) {
             foreach ($this->resolveKeys((string)($candidate['id'] ?? ''), $candidate['service'] ?? null) as $key) {
-                $destinationSet[$key] = true;
-                if (!isset($destMap[$key])) $destMap[$key] = $i;
+                $walk = max(0, (int)($candidate['walk_seconds'] ?? $candidate['walking_seconds'] ?? 0));
+                if ($walk < ($destinationSet[$key] ?? PHP_INT_MAX)) {
+                    $destinationSet[$key] = $walk;
+                    $destMap[$key] = $i;
+                }
             }
         }
         if (!$destinationSet) return [];
@@ -137,16 +140,16 @@ class ConnectionScanPlanner {
                     fn($leg) => ($leg['service'] ?? 'walk') . ':' . ($leg['trip_id'] ?? '') . ':' . ($leg['origin_id'] ?? '') . ':' . ($leg['destination_id'] ?? ''),
                     $journey['legs']
                 ));
-                if ($signature !== '') $unique[$signature] = $journey;
+                $journey['duration'] += $offsetMinutes;
+                $journey['day_offset'] += intdiv($seconds, 86400);
+                if ($signature !== '') $unique[$signature] ??= $journey;
             }
             if (count($unique) >= $limit) break;
         }
         $routes = array_values($unique);
-        usort($routes, function ($a, $b) {
-            $ka = ($a['day_offset'] ?? 0) * 86400 + (ConnectionCacheBuilder::timeToSeconds($a['arrival_time'] ?? '00:00:00') ?? 0);
-            $kb = ($b['day_offset'] ?? 0) * 86400 + (ConnectionCacheBuilder::timeToSeconds($b['arrival_time'] ?? '00:00:00') ?? 0);
-            return $ka <=> $kb;
-        });
+        $finish = static fn($r) => $r['duration'] * 60
+            + ($r['_dest']['walk_seconds'] ?? $r['_dest']['walking_seconds'] ?? 0);
+        usort($routes, fn($a, $b) => $finish($a) <=> $finish($b));
         return array_slice($routes, 0, $limit);
     }
 
@@ -228,16 +231,17 @@ class ConnectionScanPlanner {
                     $this->relaxFootpaths($to, $connectionArrival, $arrival, $ready, $nodes, $stopNode);
                 }
 
-                foreach ($destinationSet as $destinationKey => $_) {
-                    if (($arrival[$destinationKey] ?? $infinity) < $bestArrival) {
-                        $bestArrival = $arrival[$destinationKey];
-                        if (isset($stopNode[$destinationKey])) {
-                            $destinationCandidates[] = [
-                                'arrival' => $bestArrival,
-                                'node' => $stopNode[$destinationKey],
-                            ];
-                        }
-                    }
+                // Stop scanning only when no later vehicle can improve the
+                // door-to-door arrival. Keep the actual alighting time for the leg.
+                foreach ($destinationSet as $destinationKey => $walk) {
+                    if (!isset($stopNode[$destinationKey])) continue;
+                    $atStop = $arrival[$destinationKey];
+                    if ($atStop + $walk >= $bestArrival) continue;
+                    $bestArrival = $atStop + $walk;
+                    $destinationCandidates[] = [
+                        'arrival' => $atStop, 'finish' => $bestArrival,
+                        'node' => $stopNode[$destinationKey],
+                    ];
                 }
             }
             fclose($handle);
@@ -262,10 +266,12 @@ class ConnectionScanPlanner {
                 fn($leg) => ($leg['trip_id'] ?? 'walk') . ':' . ($leg['origin_id'] ?? '') . ':' . ($leg['destination_id'] ?? ''),
                 $journey['legs']
             ));
+            $journey['_finish'] = $candidate['finish'];
             $journeys[$signature] = $journey;
         }
         $journeys = array_values($journeys);
-        usort($journeys, fn($a, $b) => ($a['arrival_time'] <=> $b['arrival_time']));
+        usort($journeys, fn($a, $b) => $a['_finish'] <=> $b['_finish']);
+        foreach ($journeys as &$journey) unset($journey['_finish']);
         return array_slice($journeys, 0, 5);
     }
 

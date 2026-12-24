@@ -16,7 +16,8 @@ if (!defined('ENV')) {
     define('ENV', is_array($envValues) ? $envValues : []);
 }
 
-//const URL_PATH = "https://bussola.test";
+// Installations sharing MySQL can read one published planner dataset.
+define('PLANNER_DATA_ROOT', rtrim(trim((string)(ENV['PLANNER_DATA_ROOT'] ?? '')), '/') ?: BASE_PATH . '/data');
 define('URL_PATH', rtrim(trim((string) (ENV['URL_PATH'] ?? '')), '/'));
 const COMMON_HTML_HEAD = BASE_PATH . '/public/commons/head.php';
 const COMMON_HTML_FOOT = BASE_PATH . '/public/commons/bottom_navigation.php';

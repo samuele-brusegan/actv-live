@@ -32,7 +32,7 @@
             </div>
             
             <!-- Origin Selection -->
-            <button type="button" class="selection-card" onclick="selectStation('origin')">
+            <button type="button" class="selection-card" onclick="choosePlace('origin')">
                 <span class="selection-icon">📍</span>
                 <span class="selection-content">
                     <span class="selection-label"><?= te('routeFinder.departure') ?></span>
@@ -44,7 +44,7 @@
             <button class="swap-button" aria-label="<?= te('routeFinder.swap') ?>" onclick="swapStations()">⇅</button>
 
             <!-- Destination Selection -->
-            <button type="button" class="selection-card" onclick="selectStation('destination')">
+            <button type="button" class="selection-card" onclick="choosePlace('destination')">
                 <span class="selection-icon">📍</span>
                 <span class="selection-content">
                     <span class="selection-label"><?= te('routeFinder.destination') ?></span>
@@ -108,6 +108,23 @@
 
         </div>
 
+        <dialog id="address-picker" aria-labelledby="address-title">
+            <div class="address-heading">
+                <h2 id="address-title"></h2>
+                <button type="button" class="station-picker-close" onclick="this.closest('dialog').close()" aria-label="<?= te('routeFinder.close') ?>">×</button>
+            </div>
+            <form id="address-form">
+                <label for="address-query"><?= te('routeFinder.address') ?></label>
+                <div class="address-line">
+                    <input type="search" id="address-query" required minlength="3" maxlength="200" enterkeyhint="search" autocomplete="off" placeholder="<?= te('routeFinder.example') ?>" autofocus>
+                    <button><?= te('routeFinder.lookup') ?></button>
+                </div>
+            </form>
+            <p id="address-status" role="status"></p>
+            <div id="address-results"></div>
+            <button type="button" id="pick-stop"><?= te('routeFinder.stopInstead') ?> →</button>
+            <small>© OpenStreetMap contributors</small>
+        </dialog>
         <div id="station-picker-panel" class="station-picker-panel" aria-hidden="true">
             <div class="station-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="station-picker-title">
                 <div class="station-picker-head">
