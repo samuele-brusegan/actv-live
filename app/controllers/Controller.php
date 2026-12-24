@@ -33,7 +33,7 @@ class Controller {
         $slug = strtolower(trim((string) ($params['slug'] ?? '')));
         $stopName = '';
         $ids = [];
-        $stopsFile = BASE_PATH . '/data/gtfs/stops.txt';
+        $stopsFile = GTFS_DATA_ROOT . '/gtfs/stops.txt';
         if ($slug !== '' && is_file($stopsFile)) {
             $fh = fopen($stopsFile, 'r');
             $header = $fh ? fgetcsv($fh) : false;
@@ -51,7 +51,7 @@ class Controller {
             if ($fh) fclose($fh);
         }
         if ($stopName === '' && $slug !== '') {
-            $cacheFile = BASE_PATH . '/data/gtfs/cache/stops.json';
+            $cacheFile = GTFS_DATA_ROOT . '/gtfs/cache/stops.json';
             $cached = is_file($cacheFile) ? json_decode(file_get_contents($cacheFile), true) : [];
             foreach ($cached ?: [] as $stop) {
                 if (actv_slugify((string) ($stop['name'] ?? '')) !== $slug) continue;
@@ -61,7 +61,7 @@ class Controller {
             }
         }
         if ($stopName === '' && $slug !== '') {
-            $file = BASE_PATH . '/data/gtfs/cache/navigation/stops.json';
+            $file = GTFS_DATA_ROOT . '/gtfs/cache/navigation/stops.json';
             $piers = is_file($file) ? json_decode(file_get_contents($file), true) : [];
             foreach ($piers ?: [] as $pier) {
                 if (actv_slugify($pier['name']) !== $slug) continue;
@@ -286,7 +286,7 @@ class Controller {
         ];
 
         // Una pagina /fermata/{slug} per ogni nome di fermata univoco del feed GTFS
-        $stopsFile = BASE_PATH . '/data/gtfs/stops.txt';
+        $stopsFile = GTFS_DATA_ROOT . '/gtfs/stops.txt';
         if (is_file($stopsFile)) {
             $lastmod = date('Y-m-d', (int) filemtime($stopsFile));
             $slugs = [];

@@ -5,7 +5,7 @@ final class PushAlerts
 {
     public static function pierNames(): array
     {
-        $path = BASE_PATH . '/data/gtfs/cache/navigation/stops.json';
+        $path = GTFS_DATA_ROOT . '/gtfs/cache/navigation/stops.json';
         $stops = is_file($path) ? json_decode(file_get_contents($path), true) : [];
         return array_column($stops ?: [], 'name', 'id');
     }

@@ -9,7 +9,7 @@ class ConnectionCacheBuilder {
     private array $profiles;
 
     public function __construct(?string $dataRoot = null, ?string $plannerDir = null) {
-        $dataRoot = rtrim($dataRoot ?: (defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data'), '/');
+        $dataRoot = rtrim($dataRoot ?: (defined('GTFS_DATA_ROOT') ? GTFS_DATA_ROOT : BASE_PATH . '/data'), '/');
         $this->plannerDir = $plannerDir ?: $dataRoot . '/gtfs/cache/planner';
         $this->profiles = [
             'automobilistico' => [

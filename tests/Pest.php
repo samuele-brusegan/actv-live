@@ -14,6 +14,9 @@
 uses(PHPUnit\Framework\TestCase::class)->in('Unit');
 // uses(Tests\TestCase::class)->in('Feature');
 
+if (!defined('BASE_PATH')) define('BASE_PATH', dirname(__DIR__));
+if (!defined('GTFS_DATA_ROOT')) define('GTFS_DATA_ROOT', BASE_PATH . '/data');
+
 /*
 |--------------------------------------------------------------------------
 | Expectations

@@ -14,7 +14,7 @@ class ConnectionScanPlanner {
     private array $footpaths = [];
 
     public function __construct(?string $dataRoot = null) {
-        $dataRoot = rtrim($dataRoot ?: (defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data'), '/');
+        $dataRoot = rtrim($dataRoot ?: (defined('GTFS_DATA_ROOT') ? GTFS_DATA_ROOT : BASE_PATH . '/data'), '/');
         $this->cacheBuilder = new ConnectionCacheBuilder($dataRoot);
         $this->loadMetadata('automobilistico', 'bus', $dataRoot . '/gtfs/cache');
         $this->loadMetadata('navigation', 'water', $dataRoot . '/gtfs/cache/navigation');

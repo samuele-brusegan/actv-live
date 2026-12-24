@@ -16,8 +16,12 @@ if (!defined('ENV')) {
     define('ENV', is_array($envValues) ? $envValues : []);
 }
 
-// Installations sharing MySQL can read one published planner dataset.
-define('PLANNER_DATA_ROOT', rtrim(trim((string)(ENV['PLANNER_DATA_ROOT'] ?? '')), '/') ?: BASE_PATH . '/data');
+// Installations sharing MySQL can read one published GTFS dataset.
+$configuredGtfsRoot = trim((string)(ENV['GTFS_DATA_ROOT'] ?? ''));
+if ($configuredGtfsRoot === '') $configuredGtfsRoot = trim((string)(ENV['PLANNER_DATA_ROOT'] ?? ''));
+$gtfsDataRoot = rtrim($configuredGtfsRoot, '/') ?: BASE_PATH . '/data';
+define('GTFS_DATA_ROOT', $gtfsDataRoot);
+define('PLANNER_DATA_ROOT', $gtfsDataRoot);
 define('URL_PATH', rtrim(trim((string) (ENV['URL_PATH'] ?? '')), '/'));
 const COMMON_HTML_HEAD = BASE_PATH . '/public/commons/head.php';
 const COMMON_HTML_FOOT = BASE_PATH . '/public/commons/bottom_navigation.php';

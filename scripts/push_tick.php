@@ -30,7 +30,7 @@ try {
     }
     $push = new WebPush(['VAPID' => $keys], ['TTL' => 100, 'urgency' => 'high'], 6, ['allow_redirects' => false]);
     $piers = PushAlerts::pierNames();
-    $names = array_column(json_decode((string)@file_get_contents(BASE_PATH.'/data/gtfs/cache/stops.json'), true) ?: [], 'name', 'id');
+    $names = array_column(json_decode((string)@file_get_contents(GTFS_DATA_ROOT.'/gtfs/cache/stops.json'), true) ?: [], 'name', 'id');
     if (!$names) {
         try {
             $db = databaseConnector::getInstance();

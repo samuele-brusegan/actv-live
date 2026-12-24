@@ -5,7 +5,7 @@ $stopIdParam = trim((string) ($_GET['id'] ?? ''));
 
 // Recupera coordinate dal feed GTFS per i dati strutturati (primo id valido)
 $stopGeo = null;
-$stopsFile = BASE_PATH . '/data/gtfs/stops.txt';
+$stopsFile = GTFS_DATA_ROOT . '/gtfs/stops.txt';
 if ($stopIdParam !== '' && is_file($stopsFile)) {
     $wanted = array_filter(explode('-', $stopIdParam));
     $fh = fopen($stopsFile, 'r');

@@ -14,7 +14,7 @@ class RoutePlanner {
     
     public function __construct(string $service = 'automobilistico', ?string $cacheDir = null) {
         $this->service = $service === 'navigation' ? 'navigation' : 'automobilistico';
-        $root = defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data';
+        $root = defined('GTFS_DATA_ROOT') ? GTFS_DATA_ROOT : BASE_PATH . '/data';
         $this->cacheDir = $cacheDir ?? $root . '/gtfs/cache/' . $this->service;
         // Compatibilita con la cache storica automobilistica.
         if ($cacheDir === null && $this->service === 'automobilistico' && !is_file($this->cacheDir . '/routes.json')) {

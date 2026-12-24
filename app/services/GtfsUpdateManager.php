@@ -245,7 +245,7 @@ class GtfsUpdateManager
             $database['error'] = $e->getMessage();
         }
 
-        $root = defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data';
+        $root = defined('GTFS_DATA_ROOT') ? GTFS_DATA_ROOT : BASE_PATH . '/data';
         $cacheFile = $root . '/gtfs/cache/stops.json';
         $navCacheFile = $root . '/gtfs/cache/navigation/stops.json';
         $config = $this->getConfig();
@@ -278,7 +278,7 @@ class GtfsUpdateManager
 
     public function start(string $trigger = 'manual'): array
     {
-        if (defined('PLANNER_DATA_ROOT') && PLANNER_DATA_ROOT !== BASE_PATH . '/data') {
+        if (defined('GTFS_DATA_ROOT') && GTFS_DATA_ROOT !== BASE_PATH . '/data') {
             return ['started' => false, 'message' => 'Aggiorna il GTFS sull’installazione che pubblica i dati condivisi.'];
         }
         if ($this->isRunning()) {
@@ -339,7 +339,7 @@ class GtfsUpdateManager
 
     public function run(string $trigger = 'manual'): int
     {
-        if (defined('PLANNER_DATA_ROOT') && PLANNER_DATA_ROOT !== BASE_PATH . '/data') return 2;
+        if (defined('GTFS_DATA_ROOT') && GTFS_DATA_ROOT !== BASE_PATH . '/data') return 2;
         $lock = fopen($this->lockFile, 'c+');
         if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
             return 2;
@@ -586,7 +586,7 @@ class GtfsUpdateManager
     public function tick(): array
     {
         $result = ['feed_change' => false, 'scheduled' => false, 'started' => false];
-        if (defined('PLANNER_DATA_ROOT') && PLANNER_DATA_ROOT !== BASE_PATH . '/data') return $result;
+        if (defined('GTFS_DATA_ROOT') && GTFS_DATA_ROOT !== BASE_PATH . '/data') return $result;
         if ($this->feedVersionChanged()) {
             $result['feed_change'] = true;
             $result['started'] = $this->startAutoUpdate('feed-change');
@@ -676,7 +676,7 @@ class GtfsUpdateManager
      */
     public function staticRelease(string $service = 'automobilistico'): ?string
     {
-        $tripsFile = BASE_PATH . '/data/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '') . '/trips.json';
+        $tripsFile = GTFS_DATA_ROOT . '/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '') . '/trips.json';
         if (is_file($tripsFile)) {
             $head = (string) @file_get_contents($tripsFile, false, null, 0, 8192);
             if (preg_match('/"([^"]+)"\s*:/', $head, $m)) {
@@ -699,7 +699,7 @@ class GtfsUpdateManager
      */
     public function maybeAutoRealign(string $service, array $feedTripIds): array
     {
-        if (defined('PLANNER_DATA_ROOT') && PLANNER_DATA_ROOT !== BASE_PATH . '/data') {
+        if (defined('GTFS_DATA_ROOT') && GTFS_DATA_ROOT !== BASE_PATH . '/data') {
             return ['started' => false, 'reason' => 'shared-data'];
         }
         if (!($this->getConfig()['auto_realign'] ?? true)) {

@@ -13,7 +13,7 @@ class LineScheduleProvider
 
     public function __construct(?string $root = null)
     {
-        $this->root = $root ?: BASE_PATH . '/data/gtfs/navigation';
+        $this->root = $root ?: GTFS_DATA_ROOT . '/gtfs/navigation';
         foreach (['routes', 'trips', 'stops', 'calendar', 'calendar_dates'] as $file) {
             $this->{$file === 'calendar_dates' ? 'exceptions' : $file} = $this->readCsv($this->root . '/' . $file . '.txt');
         }

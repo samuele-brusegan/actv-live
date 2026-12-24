@@ -344,7 +344,7 @@ class ApiController {
             // l'endpoint JSON funzionante anche durante un'interruzione DB.
             // Cache breve: durante un outage DB non ripagheremmo il timeout
             // di connessione a ogni richiesta.
-            $cacheFile = BASE_PATH . '/data/gtfs/cache/stops.json';
+            $cacheFile = GTFS_DATA_ROOT . '/gtfs/cache/stops.json';
             $stops = ResponseCache::remember('stops:all:fallback', 600, function () use ($cacheFile) {
                 $cached = is_file($cacheFile)
                     ? json_decode((string) file_get_contents($cacheFile), true)
@@ -375,7 +375,7 @@ class ApiController {
     }
 
     private function mergeNavigationStops(array $stops): array {
-        $file = BASE_PATH . '/data/gtfs/cache/navigation/stops.json';
+        $file = GTFS_DATA_ROOT . '/gtfs/cache/navigation/stops.json';
         $navigation = is_file($file) ? json_decode((string)file_get_contents($file), true) : [];
         foreach (is_array($navigation) ? $navigation : [] as $stop) {
             if (!is_array($stop)) continue;
@@ -398,7 +398,7 @@ class ApiController {
             $catalog = ResponseCache::remember('stop-line-tags-v1', 3600, static function () {
                 $catalog = [];
                 foreach (['automobilistico'=>'', 'navigation'=>'/navigation'] as $service => $folder) {
-                    $base = BASE_PATH . '/data/gtfs/cache' . $folder;
+                    $base = GTFS_DATA_ROOT . '/gtfs/cache' . $folder;
                     if (!is_file($base.'/stop_routes_index.json') || !is_file($base.'/routes.json')) continue;
                     $index = json_decode(file_get_contents($base.'/stop_routes_index.json'), true) ?: [];
                     $routes = json_decode(file_get_contents($base.'/routes.json'), true) ?: [];
@@ -865,7 +865,7 @@ class ApiController {
 
     function navigationLines() {
         header('Content-Type: application/json');
-        $cache = BASE_PATH . '/data/gtfs/cache/navigation/routes.json';
+        $cache = GTFS_DATA_ROOT . '/gtfs/cache/navigation/routes.json';
         $routes = is_file($cache) ? json_decode((string)file_get_contents($cache), true) : [];
         echo json_encode(array_values(is_array($routes) ? $routes : []), JSON_INVALID_UTF8_SUBSTITUTE);
     }
@@ -887,14 +887,14 @@ class ApiController {
                 ];
             }
         } catch (Throwable $e) {
-            $cache = BASE_PATH . '/data/gtfs/cache/routes.json';
+            $cache = GTFS_DATA_ROOT . '/gtfs/cache/routes.json';
             $routes = is_file($cache) ? json_decode((string)file_get_contents($cache), true) : [];
             foreach (is_array($routes) ? $routes : [] as $route) {
                 $short = $route['short_name'] ?? $route['route_short_name'] ?? '';
                 if ($short !== '') $colors['bus|' . $short] = ['route_color' => $this->normalizeRouteColor($route['route_color'] ?? $route['color'] ?? null), 'route_text_color' => $this->normalizeRouteColor($route['route_text_color'] ?? $route['text_color'] ?? null, '#FFFFFF')];
             }
         }
-        $nav = BASE_PATH . '/data/gtfs/cache/navigation/routes.json';
+        $nav = GTFS_DATA_ROOT . '/gtfs/cache/navigation/routes.json';
         $navRoutes = is_file($nav) ? json_decode((string)file_get_contents($nav), true) : [];
         foreach (is_array($navRoutes) ? $navRoutes : [] as $route) {
             $short = $route['short_name'] ?? $route['route_short_name'] ?? '';
@@ -930,8 +930,8 @@ class ApiController {
         });
         $this->checkGtfsRealign('navigation', $vehicles);
         $vehicles = $this->filterRequestedVehicles($vehicles);
-        $tripsFile = BASE_PATH . '/data/gtfs/cache/navigation/trips.json';
-        $routesFile = BASE_PATH . '/data/gtfs/cache/navigation/routes.json';
+        $tripsFile = GTFS_DATA_ROOT . '/gtfs/cache/navigation/trips.json';
+        $routesFile = GTFS_DATA_ROOT . '/gtfs/cache/navigation/routes.json';
         $trips = is_file($tripsFile) ? json_decode((string) file_get_contents($tripsFile), true) : [];
         $routes = is_file($routesFile) ? json_decode((string) file_get_contents($routesFile), true) : [];
         foreach ($vehicles as &$vehicle) {
@@ -979,7 +979,7 @@ class ApiController {
                 // AUT_LL_* vs AUT_ACTV_*): accetta solo se la route del feed
                 // concorda con quella della corsa richiesta nel GTFS statico.
                 if ($trips === null) {
-                    $base = BASE_PATH . '/data/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '');
+                    $base = GTFS_DATA_ROOT . '/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '');
                     $trips = is_file($base . '/trips.json') ? json_decode((string)file_get_contents($base . '/trips.json'), true) : [];
                     if (!is_array($trips)) $trips = [];
                 }
@@ -1170,7 +1170,7 @@ class ApiController {
     }
 
     private function enrichRealtimeVehicleTrips(array $vehicles, string $service): array {
-        $base = BASE_PATH . '/data/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '');
+        $base = GTFS_DATA_ROOT . '/gtfs/cache' . ($service === 'navigation' ? '/navigation' : '');
         $trips = is_file($base . '/trips.json') ? json_decode((string)file_get_contents($base . '/trips.json'), true) : [];
         $routes = is_file($base . '/routes.json') ? json_decode((string)file_get_contents($base . '/routes.json'), true) : [];
         if (!is_array($trips)) $trips = [];
@@ -1337,7 +1337,7 @@ class ApiController {
     }
 
     private function guessBusRoutes(array $vehicles): array {
-        $base = BASE_PATH . '/data/gtfs/cache';
+        $base = GTFS_DATA_ROOT . '/gtfs/cache';
         $stops = is_file($base . '/stops.json') ? json_decode((string)file_get_contents($base . '/stops.json'), true) : [];
         $index = is_file($base . '/stop_routes_index.json') ? json_decode((string)file_get_contents($base . '/stop_routes_index.json'), true) : [];
         $routes = is_file($base . '/routes.json') ? json_decode((string)file_get_contents($base . '/routes.json'), true) : [];
@@ -1387,8 +1387,8 @@ class ApiController {
      */
     private function linesShapesFromCache(): array {
         $service = ($_GET['service'] ?? '') === 'navigation' ? 'navigation' : 'automobilistico';
-        $cacheDir = BASE_PATH . '/data/gtfs/cache/' . $service;
-        if ($service === 'automobilistico' && !is_file($cacheDir . '/routes.json')) $cacheDir = BASE_PATH . '/data/gtfs/cache';
+        $cacheDir = GTFS_DATA_ROOT . '/gtfs/cache/' . $service;
+        if ($service === 'automobilistico' && !is_file($cacheDir . '/routes.json')) $cacheDir = GTFS_DATA_ROOT . '/gtfs/cache';
         $routesFile = $cacheDir . '/routes.json';
         $stopsFile = $cacheDir . '/stops.json';
         $tripsDir = $cacheDir . '/routes';
@@ -2173,7 +2173,7 @@ class ApiController {
         }
         require_once BASE_PATH . '/app/services/PushAlerts.php';
         $water = isset(PushAlerts::pierNames()[explode('-', $id)[0]]);
-        $dir = BASE_PATH . '/data/gtfs/cache' . ($water ? '/navigation' : '');
+        $dir = GTFS_DATA_ROOT . '/gtfs/cache' . ($water ? '/navigation' : '');
         $read = static fn($file) => is_file($file) ? json_decode(file_get_contents($file), true) ?: [] : [];
         $index = $read($dir.'/stop_routes_index.json');
         $stops = $read($dir.'/stops.json');
@@ -2285,7 +2285,7 @@ class ApiController {
                     GROUP BY r.route_short_name ORDER BY r.route_short_name";
             }
             $lines = array_map(fn($r)=>['line'=>$r['line'], 'name'=>$r['name'] ?? '', 'variants_count'=>(int)$r['variants_count'], 'trips_count'=>(int)$r['trips_count']], $db->query($sql, ($_GET['all'] ?? '') === '1' ? [] : [$dateDb,$dateDb,$dateDb,$dateDb]));
-            $mtime = @filemtime(BASE_PATH . '/data/gtfs/routes.txt');
+            $mtime = @filemtime(GTFS_DATA_ROOT . '/gtfs/routes.txt');
             echo json_encode(['success'=>true, 'service'=>$service, 'updated_at'=>$mtime ? date(DATE_ATOM,$mtime) : null, 'lines'=>$lines]);
         } catch (Throwable $e) {
             error_log('lineCatalog automobilistico: ' . $e->getMessage());

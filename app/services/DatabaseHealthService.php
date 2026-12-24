@@ -101,7 +101,7 @@ class DatabaseHealthService
             if (isset($tableNames['calendar'])) {
                 $services = $pdo->query('SELECT service_id FROM calendar')->fetchAll(PDO::FETCH_COLUMN);
                 $today = (new DateTimeImmutable('today', new DateTimeZone('Europe/Rome')))->format('Ymd');
-                $warnings = self::plannerWarnings((defined('PLANNER_DATA_ROOT') ? PLANNER_DATA_ROOT : BASE_PATH . '/data') . '/gtfs', $services, $today);
+                $warnings = self::plannerWarnings((defined('GTFS_DATA_ROOT') ? GTFS_DATA_ROOT : BASE_PATH . '/data') . '/gtfs', $services, $today);
                 if ($warnings) {
                     $status = 'warning';
                     $messages = array_merge($messages, $warnings);
